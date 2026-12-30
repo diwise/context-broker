@@ -76,6 +76,74 @@ func TestBooleansAreKept(t *testing.T) {
 	is.Equal(et.Property("open")[1].ObservedAt(), "2026-12-30T11:00:00Z")
 }
 
+func TestListsAreKept(t *testing.T) {
+	is := is.New(t)
+
+	for name, attribute := range map[string]string{
+		"texts":            `{"type":"Property","value":["a","b"]}`,
+		"texts with time":  `{"type":"Property","value":["a","b"],"observedAt":"2026-12-30T10:00:00Z"}`,
+		"no values":        `{"type":"Property","value":[]}`,
+		"numbers":          `{"type":"Property","value":[1,2.5],"observedAt":"2026-12-30T10:00:00Z","observedBy":{"type":"Relationship","object":"urn:x"},"unitCode":"CEL"}`,
+		"booleans":         `{"type":"Property","value":[true,false]}`,
+		"different values": `{"type":"Property","value":["a",1,true]}`,
+		"lists":            `{"type":"Property","value":[[1,2],["a"]]}`,
+		"times":            `{"type":"Property","value":[{"@type":"DateTime","@value":"2026-12-30T10:00:00Z"},{"@type":"DateTime","@value":"2026-12-30T11:00:00Z"}]}`,
+	} {
+		entity := `{"@context":["https://example.org/c.jsonld"],"id":"i","list":` + attribute + `,"type":"T"}`
+		e, err := NewFromJSON([]byte(entity))
+		is.NoErr(err)
+
+		b, err := json.Marshal(e)
+		is.NoErr(err)
+		if string(b) != entity {
+			t.Errorf("%s:\n got %s\nwant %s", name, b, entity)
+		}
+
+		history := `{"@context":["https://example.org/c.jsonld"],"id":"i","list":[` + attribute + `],"type":"T"}`
+		et, err := NewTemporalFromJSON([]byte(history))
+		is.NoErr(err)
+
+		b, err = json.Marshal(et)
+		is.NoErr(err)
+		if string(b) != history {
+			t.Errorf("history of %s:\n got %s\nwant %s", name, b, history)
+		}
+	}
+
+	// Orion-LD 1.5.1 crashes when a list with nothing but a null is merged, and a list with one object becomes that object
+	for value, want := range map[string]string{
+		`[null]`: `[]`, `[1,null,"a"]`: `[1,"a"]`, `[[null],[1]]`: `[[],[1]]`, `[{"a":1}]`: `[]`, `[[{"@type":"X","@value":1}],2]`: `[[],2]`,
+	} {
+		e, err := NewFromJSON([]byte(`{"@context":["https://example.org/c.jsonld"],"id":"i","list":{"type":"Property","value":` + value + `},"type":"T"}`))
+		is.NoErr(err)
+		b, err := json.Marshal(e)
+		is.NoErr(err)
+		is.Equal(string(b), `{"@context":["https://example.org/c.jsonld"],"id":"i","list":{"type":"Property","value":`+want+`},"type":"T"}`)
+	}
+
+	e, err := NewFromJSON([]byte(`{"@context":["https://example.org/c.jsonld"],"id":"i","list":{"type":"Property","value":[1,true]},"type":"T"}`))
+	is.NoErr(err)
+	b, err := json.Marshal(e.(*EntityImpl).KeyValues())
+	is.NoErr(err)
+	is.Equal(string(b), `{"@context":["https://example.org/c.jsonld"],"id":"i","list":[1,true],"type":"T"}`)
+}
+
+// Mintaka answers with type instead of @type, and with the item itself if a list has one item
+func TestHistoryOfTimes(t *testing.T) {
+	is := is.New(t)
+
+	const history = `{"@context":["https://example.org/c.jsonld"],"id":"i","type":"T","seen":[
+		{"type":"Property","value":{"type":"DateTime","@value":"2026-12-30T08:00:00Z"},"observedAt":"2026-12-30T10:00:00Z"},
+		{"type":"Property","value":[{"type":"DateTime","@value":"2026-12-30T08:00:00Z"},1],"observedAt":"2026-12-30T11:00:00Z"}]}`
+	e, err := NewTemporalFromJSON([]byte(history))
+	is.NoErr(err)
+
+	b, err := json.Marshal(e)
+	is.NoErr(err)
+	is.Equal(string(b), `{"@context":["https://example.org/c.jsonld"],"id":"i","seen":[{"type":"Property","value":{"@type":"DateTime","@value":"2026-12-30T08:00:00Z"},"observedAt":"2026-12-30T10:00:00Z"},{"type":"Property","value":[{"@type":"DateTime","@value":"2026-12-30T08:00:00Z"},1],"observedAt":"2026-12-30T11:00:00Z"}],"type":"T"}`)
+	is.Equal(e.Property("seen")[0].ObservedAt(), "2026-12-30T10:00:00Z")
+}
+
 func TestValidateBoolean(t *testing.T) {
 	is := is.New(t)
 

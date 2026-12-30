@@ -80,6 +80,11 @@ func Text(name string, value string) entities.EntityDecoratorFunc {
 	return entities.P(name, properties.NewTextProperty(value))
 }
 
+// List is for lists with other values than just texts, such as numbers or booleans
+func List(name string, value []any) entities.EntityDecoratorFunc {
+	return entities.P(name, properties.NewListProperty(value))
+}
+
 func TextList(name string, value []string) entities.EntityDecoratorFunc {
 	return entities.P(name, properties.NewTextListProperty(value))
 }

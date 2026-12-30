@@ -417,9 +417,16 @@ func (e *EntityTemporalImpl) UnmarshalJSON(data []byte) error {
 			}
 
 			if objType == "Property" {
+				restoreTimes(obj["value"])
+
 				p, err := properties.UnmarshalP(obj)
 				if err != nil {
 					return err
+				}
+				if dtp, ok := p.(*properties.DateTimeProperty); ok {
+					if observedAt, ok := obj["observedAt"].(string); ok {
+						dtp.ObservedAt_ = &observedAt
+					}
 				}
 				e.properties[k] = append(e.properties[k], p.(types.TemporalProperty))
 			} else if objType == "GeoProperty" {
@@ -512,6 +519,23 @@ func ValidateFragmentAttributes(fragment types.EntityFragment, expectations map[
 	}
 
 	return
+}
+
+// restoreTimes changes the times in value to the form that they were written in, because Mintaka answers with type
+// instead of @type.
+func restoreTimes(value any) {
+	switch v := value.(type) {
+	case []any:
+		for _, item := range v {
+			restoreTimes(item)
+		}
+	case map[string]any:
+		_, hasValue := v["@value"]
+		if hasValue && v["type"] == "DateTime" {
+			v["@type"] = v["type"]
+			delete(v, "type")
+		}
+	}
 }
 
 type kvMapper struct {

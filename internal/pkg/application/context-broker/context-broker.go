@@ -488,6 +488,8 @@ func metadata(attribute any) (observedAt, observedBy, unitCode bool) {
 		return a.ObservedAt_ != nil, false, false
 	case *properties.TextListProperty:
 		return a.ObservedAt_ != nil, false, false
+	case *properties.ListProperty:
+		return a.ObservedAt_ != nil, a.ObservedBy != nil, a.UnitCode != nil
 	default:
 		return false, false, false
 	}

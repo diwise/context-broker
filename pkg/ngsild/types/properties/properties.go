@@ -107,6 +107,7 @@ type DateTimeProperty struct {
 		Type  string `json:"@type"`
 		Value string `json:"@value"`
 	} `json:"value"`
+	ObservedAt_ *string `json:"observedAt,omitempty"` // Only set in the history of an entity
 }
 
 type NumberPropertyDecoratorFunc func(np *NumberProperty)
@@ -147,6 +148,13 @@ func (dtp *DateTimeProperty) Type() string {
 
 func (dtp *DateTimeProperty) Value() any {
 	return dtp.Val
+}
+
+func (dtp *DateTimeProperty) ObservedAt() string {
+	if dtp.ObservedAt_ != nil {
+		return *dtp.ObservedAt_
+	}
+	return ""
 }
 
 // TextProperty stores values of type text
@@ -204,6 +212,38 @@ func (tlp *TextListProperty) ObservedAt() string {
 // NewTextListProperty accepts a value as a string array and returns a new TextListProperty
 func NewTextListProperty(value []string) *TextListProperty {
 	return &TextListProperty{
+		PropertyImpl: PropertyImpl{Type: "Property"},
+		Val:          value,
+	}
+}
+
+// ListProperty stores lists with other values than just texts
+type ListProperty struct {
+	PropertyImpl
+	Val         []any              `json:"value"`
+	ObservedAt_ *string            `json:"observedAt,omitempty"`
+	ObservedBy  types.Relationship `json:"observedBy,omitempty"`
+	UnitCode    *string            `json:"unitCode,omitempty"`
+}
+
+func (lp *ListProperty) Type() string {
+	return lp.PropertyImpl.Type
+}
+
+func (lp *ListProperty) Value() any {
+	return lp.Val
+}
+
+func (lp *ListProperty) ObservedAt() string {
+	if lp.ObservedAt_ != nil {
+		return *lp.ObservedAt_
+	}
+	return ""
+}
+
+// NewListProperty accepts a list of values that can be encoded as JSON and returns a new ListProperty
+func NewListProperty(value []any) *ListProperty {
+	return &ListProperty{
 		PropertyImpl: PropertyImpl{Type: "Property"},
 		Val:          value,
 	}
@@ -285,17 +325,70 @@ func UnmarshalP(body map[string]any) (types.Property, error) {
 	case map[string]any:
 		return unmarshalPropertyObject(typedValue)
 	case []any:
-		values := []string{}
-		for _, v := range typedValue {
-			str, ok := v.(string)
-			if ok {
-				values = append(values, sanitizeString(str))
-			}
-		}
-		return NewTextListProperty(values), nil
+		return unmarshalList(typedValue, body)
 	default:
 		return NewTextProperty(fmt.Sprintf("support for type %T not implemented", typedValue)), nil
 	}
+}
+
+func unmarshalList(list []any, body map[string]any) (types.Property, error) {
+	var observedAt *string
+	if timestamp, ok := body["observedAt"].(string); ok {
+		observedAt = &timestamp
+	}
+
+	list = cleanList(list)
+	texts := make([]string, 0, len(list))
+	for _, v := range list {
+		if text, ok := v.(string); ok {
+			texts = append(texts, text)
+		}
+	}
+
+	if len(texts) == len(list) {
+		tlp := NewTextListProperty(texts)
+		tlp.ObservedAt_ = observedAt
+		return tlp, nil
+	}
+
+	lp := NewListProperty(list)
+	lp.ObservedAt_ = observedAt
+
+	if unitCode, ok := body["unitCode"].(string); ok {
+		lp.UnitCode = &unitCode
+	}
+	if observedBy, ok := body["observedBy"].(map[string]any); ok {
+		r, err := relationships.UnmarshalR(observedBy)
+		if err != nil {
+			return nil, fmt.Errorf("observedBy is not a valid relationship: %w", err)
+		}
+		lp.ObservedBy = r
+	}
+
+	return lp, nil
+}
+
+// cleanList removes null, which is not a value in NGSI-LD and makes Orion-LD 1.5.1 crash if it is alone in a list.
+// It also removes objects that are not supported as the value of a property. Orion-LD stores a list with one item as
+// that item, so the entity could not be read again.
+func cleanList(list []any) []any {
+	cleaned := make([]any, 0, len(list))
+	for _, v := range list {
+		switch typedValue := v.(type) {
+		case nil:
+		case string:
+			cleaned = append(cleaned, sanitizeString(typedValue))
+		case []any:
+			cleaned = append(cleaned, cleanList(typedValue))
+		case map[string]any:
+			if _, err := unmarshalPropertyObject(typedValue); err == nil {
+				cleaned = append(cleaned, v)
+			}
+		default:
+			cleaned = append(cleaned, v)
+		}
+	}
+	return cleaned
 }
 
 func sanitizeString(input string) string {
