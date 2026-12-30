@@ -431,7 +431,7 @@ func TestCompleteHistoryAndLifecycleGuards(t *testing.T) {
 	}
 }
 
-// Run against isolated Orion-LD 1.12.0 + TRoE + Mintaka 0.7.0 services.
+// Run against isolated Orion-LD 1.14.0 + TRoE + Mintaka 0.7.0 services.
 // The test creates a unique entity, restores it, checks history and deletes it.
 func TestBackendIntegration(t *testing.T) {
 	orion, mintaka := os.Getenv("RECONCILER_TEST_ORION_URL"), os.Getenv("RECONCILER_TEST_MINTAKA_URL")

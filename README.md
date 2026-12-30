@@ -4,6 +4,65 @@ A generic context broker for federation of our context sources.
 
 Requires Go 1.27 or newer. The container build uses `golang:1.27`.
 
+## Context sources
+
+The broker has been verified with Orion-LD **1.5.1** and **1.14.0** together with Mintaka
+0.7.0: creating, updating, deleting, querying and reading history. With
+`ORIONLD_MONGOCONLY=TRUE`, Orion-LD 1.14.0 uses only the current MongoDB driver. That has been
+verified with MongoDB 5, 7 and 9.0.
+
+### Updates
+
+Orion-LD does not store the history of a merge (`PATCH /entities/{id}`) that adds an
+attribute, or that adds `observedAt`, `observedBy` or `unitCode` to an attribute that lacks
+it. Version 1.5.1 even crashes if the attribute has no metadata at all. The broker therefore
+reads the entity first and sends such attributes in requests of their own:
+
+1. New attributes with `POST /entities/{id}/attrs?options=noOverwrite`.
+2. Attributes that get more metadata with `PATCH /entities/{id}/attrs/{name}`, one at a time.
+   So are attributes from step 1 that turned out to exist.
+3. All others with one merge, as before.
+
+An update of attributes that already have the same kinds of metadata is still one request.
+If a request fails, those before it are not undone. The client gets the error and can send
+the same update again. If another client removes metadata between the read and the merge,
+that is not detected. Subscribers in Orion-LD can get one notification for each request.
+
+### Reading
+
+`GET` requests respond with `application/ld+json`, `application/json` or, for entities,
+`application/geo+json`. JSON-LD is used if the client accepts anything, or nothing that is
+supported. An `application/json` response has no `@context`. It is in a `Link` header instead.
+
+### Core context
+
+`/ngsi-ld/v1/jsonldContexts/ngsi-ld-core-context-v1.6.jsonld` serves the NGSI-LD core
+context without access control. Mintaka cannot start without it, and Orion-LD 1.14.0 does not
+serve it. Set `CONTEXT_DEFAULT_URL` in Mintaka to this address, or to the original at
+`uri.etsi.org`, and `ORIONLD_CORE_CONTEXT=v1.6` in Orion-LD so that both use the same version.
+If Mintaka uses this address, the broker must not wait for Mintaka at startup.
+
+### Upgrading from Orion-LD 1.5.1 and MongoDB 5
+
+Back up both databases first. Upgrade Orion-LD before MongoDB.
+
+1. Deploy this version of the broker, and then change `CONTEXT_DEFAULT_URL` in Mintaka.
+2. Start Orion-LD 1.14.0 with `ORIONLD_MONGOCONLY=TRUE`, `ORIONLD_CORE_CONTEXT=v1.6` and, the
+   first time, `ORIONLD_MIGRATE=TRUE`. Without the last one it refuses to start with an
+   existing TRoE database. The migration adds a column to three tables. Version 1.5.1 still
+   works with the migrated database, so this step can be undone as long as MongoDB 5 remains.
+3. Upgrade MongoDB through all major versions: 6, 7, 8 and 9. After each one, set the
+   feature compatibility version, or the next one refuses to start. From 7.0 it needs `confirm`:
+
+   ```js
+   db.adminCommand({ setFeatureCompatibilityVersion: "7.0", confirm: true })
+   ```
+
+   Alternatively, stop Orion-LD and move the data to a new database with `mongodump --archive`
+   and `mongorestore --archive --nsExclude='admin.*' --nsExclude='config.*'`.
+
+Early patch releases of MongoDB 8.0 refuse to start with Linux 6.19 or newer. 8.0.40 works.
+
 ## Snapshot reconciler
 
 `snapshot-reconciler` is a standalone, one-shot job for repairing Orion-LD
@@ -104,7 +163,7 @@ still needed.
 
 ### Verification
 
-The real-backend integration test targets Orion-LD **1.12.0** with TRoE enabled
+The real-backend integration test targets Orion-LD **1.14.0** with TRoE enabled
 and Mintaka **0.7.0**. Use isolated test services (the test creates unique
 entities in the tenantless database and a unique tenant; deleting an entity
 does not purge its TRoE history):
@@ -212,11 +271,11 @@ execution, cancellation, rollback on child-deletion failure and a 5000-write
 sync run. The fixture includes Orion's subattribute reference index. Without
 the database URL these tests explicitly skip.
 
-For the real Orion-LD **1.12.0** / Mintaka **0.7.0** test, also set
+For the real Orion-LD **1.14.0** / Mintaka **0.7.0** test, also set
 `TROE_CLEANER_TEST_ORION_URL` and `TROE_CLEANER_TEST_MINTAKA_URL`. The database
 URL must point to that stack's PostgreSQL server with access to the generated
 `orion_<tenant>` database. Use isolated services: the test creates a unique
 tenant and Beach, checks repeated full-field and single-field patches, checks
 the compacted history through Mintaka and deletes the entity afterward. TRoE
 history remains until the test environment is discarded. It uses the expanded
-description IRI because the two versions map the compact term differently.
+description IRI because the two may map the compact term differently.

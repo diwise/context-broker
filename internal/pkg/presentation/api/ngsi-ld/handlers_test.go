@@ -328,6 +328,22 @@ func TestRequestDefaultContext(t *testing.T) {
 	is.Equal(resp.StatusCode, http.StatusOK)
 }
 
+func TestRequestCoreContext(t *testing.T) {
+	is, ts, _ := setupTest(t)
+	defer ts.Close()
+
+	// Mintaka asks for the context as plain text
+	resp, body := testRequest(is, ts, http.MethodGet, [][]string{{"Accept", "text/plain"}}, "/ngsi-ld/v1/jsonldContexts/ngsi-ld-core-context-v1.6.jsonld", nil)
+
+	is.Equal(resp.StatusCode, http.StatusOK)
+
+	contents := struct {
+		Context map[string]any `json:"@context"`
+	}{}
+	is.NoErr(json.Unmarshal([]byte(body), &contents))
+	is.Equal(contents.Context["ngsi-ld"], "https://uri.etsi.org/ngsi-ld/")
+}
+
 func TestRequestUnknownContextFailsWith404(t *testing.T) {
 	is, ts, _ := setupTest(t)
 	defer ts.Close()

@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/diwise/context-broker/assets/jsonldcontexts"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -15,17 +16,23 @@ const DefaultContext string = `{
 }`
 
 func NewServeContextHandler(logger *slog.Logger) http.HandlerFunc {
-	responseBytes := []byte(DefaultContext)
+	contexts := map[string][]byte{
+		"default-context.jsonld": []byte(DefaultContext),
+
+		// Mintaka needs the core context at startup, but recent versions of Orion-LD do not serve it
+		"ngsi-ld-core-context-v1.6.jsonld": jsonldcontexts.CoreContext,
+	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		contextID := chi.URLParam(r, "contextId")
 
-		if contextID != "default-context.jsonld" {
+		responseBytes, ok := contexts[contextID]
+		if !ok {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 
-		logger.Info("default context requested from client")
+		logger.Info("context requested from client", "context", contextID)
 
 		w.Header().Add("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)

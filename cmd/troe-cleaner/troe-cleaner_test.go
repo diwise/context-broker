@@ -454,7 +454,7 @@ SELECT instanceid||'-quality',ts,'quality','entity',instanceid,'String','verifie
 	}
 }
 
-// This test uses actual Orion-LD 1.12.0/TRoE and Mintaka 0.7.0. The tenant and
+// This test uses actual Orion-LD 1.14.0/TRoE and Mintaka 0.7.0. The tenant and
 // entity are unique. Use isolated services: deleting the entity leaves history.
 func TestOrionMintakaSync(t *testing.T) {
 	orion, mintaka, database := os.Getenv("TROE_CLEANER_TEST_ORION_URL"), os.Getenv("TROE_CLEANER_TEST_MINTAKA_URL"), os.Getenv("TROE_CLEANER_TEST_DATABASE_URL")
@@ -563,12 +563,16 @@ func TestOrionMintakaSync(t *testing.T) {
 	if current["description"].(map[string]any)["value"] != "A" {
 		t.Fatal("cleaner changed snapshot")
 	}
-	// Orion 1.12.0 and Mintaka 0.7.0 use different core-context mappings for
-	// the compact term "description". Query its stored, expanded IRI.
+	// Orion and Mintaka may use core contexts with different mappings for the
+	// compact term "description". Query its stored, expanded IRI. The response
+	// has the compact term only if both use the same core context.
 	const descriptionIRI = "http://purl.org/dc/terms/description"
 	q := url.Values{"attrs": {descriptionIRI}, "timeproperty": {"modifiedAt"}, "options": {"sysAttrs"}}
 	history := call(http.MethodGet, mintaka, "/ngsi-ld/v1/temporal/entities/"+url.PathEscape(id)+"?"+q.Encode(), nil)
 	instances, ok := history[descriptionIRI].([]any)
+	if !ok {
+		instances, ok = history["description"].([]any)
+	}
 	if !ok || len(instances) != 3 {
 		t.Fatalf("expected A,B,A, got %v", history)
 	}
