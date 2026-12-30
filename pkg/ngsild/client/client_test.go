@@ -216,6 +216,24 @@ func TestCreateEntityWithBoolean(t *testing.T) {
 	is.NoErr(err)
 }
 
+func TestCreateEntityWithObject(t *testing.T) {
+	is := is.New(t)
+
+	s := testutils.NewMockServiceThat(
+		Expects(
+			is,
+			method(http.MethodPost),
+			body("{\"@context\":[\"https://raw.githubusercontent.com/diwise/context-broker/main/assets/jsonldcontexts/default-context.jsonld\"],\"address\":{\"type\":\"Property\",\"value\":{\"addressLocality\":\"Sundsvall\"}},\"id\":\"id\",\"type\":\"Road\"}"),
+		),
+		Returns(response.Code(http.StatusCreated)),
+	)
+	defer s.Close()
+
+	entity, _ := entities.New("id", "Road", decorators.Object("address", map[string]any{"addressLocality": "Sundsvall"}))
+	_, err := NewContextBrokerClient(s.URL()).CreateEntity(context.Background(), entity, nil)
+	is.NoErr(err)
+}
+
 func TestAppendEntityAttributes(t *testing.T) {
 	is := is.New(t)
 

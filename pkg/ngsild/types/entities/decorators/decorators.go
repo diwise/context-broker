@@ -85,6 +85,11 @@ func List(name string, value []any) entities.EntityDecoratorFunc {
 	return entities.P(name, properties.NewListProperty(value))
 }
 
+// Object is for values with keys of their own, such as an address
+func Object(name string, value map[string]any) entities.EntityDecoratorFunc {
+	return entities.P(name, properties.NewObjectProperty(value))
+}
+
 func TextList(name string, value []string) entities.EntityDecoratorFunc {
 	return entities.P(name, properties.NewTextListProperty(value))
 }

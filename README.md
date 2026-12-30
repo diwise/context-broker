@@ -28,6 +28,27 @@ If a request fails, those before it are not undone. The client gets the error an
 the same update again. If another client removes metadata between the read and the merge,
 that is not detected. Subscribers in Orion-LD can get one notification for each request.
 
+### Objects
+
+The value of a property can be an object, such as an address. `PATCH /entities/{id}` merges it with the
+stored object. Keys that are not in the request remain, and `null` or `"urn:ngsi-ld:null"` removes a key.
+The requests under `/attrs` replace the whole object.
+
+Orion-LD stores the wrong history for a change inside an object in the object, stores a key with a dot
+incorrectly, and mixes the keys of an object and a date and time. The broker does those merges itself, one
+at a time for each entity. A change by another broker, or by a request that replaces the attribute, can be
+lost if it is made at the same time as such a merge.
+
+If a client uses the full IRI of an attribute that has a short name in the context, the broker cannot find
+the stored object. It then responds with 409 instead of replacing the object. Use the short name.
+
+Empty keys, and keys that start with `@`, are refused with 400, except in a date and time:
+`{"@type": "DateTime", "@value": "..."}`. Many of them make Mintaka unable to read the history of the
+entity. In a list, such objects are removed. Orion-LD stores a list with one object as that object.
+
+A broker or client older than this version cannot read an entity that has an object. Replace such
+attributes with another value, or remove the entities, before going back to an older version.
+
 ### Reading
 
 `GET` requests respond with `application/ld+json`, `application/json` or, for entities,

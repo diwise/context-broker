@@ -534,6 +534,10 @@ func restoreTimes(value any) {
 		if hasValue && v["type"] == "DateTime" {
 			v["@type"] = v["type"]
 			delete(v, "type")
+			return
+		}
+		for _, item := range v {
+			restoreTimes(item)
 		}
 	}
 }

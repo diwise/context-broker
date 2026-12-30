@@ -26,6 +26,7 @@ type contextBrokerApp struct {
 	tenants     map[string][]config.ContextSourceConfig
 	notifier    subscriptions.Notifier
 	debugClient string
+	objectLocks *objectLocks
 }
 
 func New(ctx context.Context, cfg config.Config) (cim.ContextInformationManager, error) {
@@ -36,6 +37,7 @@ func New(ctx context.Context, cfg config.Config) (cim.ContextInformationManager,
 		tenants:     make(map[string][]config.ContextSourceConfig),
 		notifier:    notifier,
 		debugClient: env.GetVariableOrDefault(ctx, "CONTEXT_BROKER_CLIENT_DEBUG", "false"),
+		objectLocks: newObjectLocks(),
 	}
 
 	for _, tenant := range cfg.Tenants {
@@ -49,6 +51,10 @@ func (app *contextBrokerApp) CreateEntity(ctx context.Context, tenant string, en
 	sources, ok := app.tenants[tenant]
 	if !ok {
 		return nil, errors.NewUnknownTenantError(tenant)
+	}
+
+	if err := prepareObjects(entity, false); err != nil {
+		return nil, err
 	}
 
 	entityID := entity.ID()
@@ -317,6 +323,10 @@ func (app *contextBrokerApp) MergeEntity(ctx context.Context, tenant, entityID s
 		return nil, errors.NewUnknownTenantError(tenant)
 	}
 
+	if err := prepareObjects(fragment, true); err != nil {
+		return nil, err
+	}
+
 	for _, src := range sources {
 		for _, reginfo := range src.Information {
 			for _, entityInfo := range reginfo.Entities {
@@ -331,6 +341,14 @@ func (app *contextBrokerApp) MergeEntity(ctx context.Context, tenant, entityID s
 				}
 
 				cbClient := client.NewContextBrokerClient(src.Endpoint, client.Debug(app.debugClient))
+
+				if hasObject(fragment) {
+					unlock, err := app.objectLocks.lock(ctx, tenant, entityID)
+					if err != nil {
+						return nil, err
+					}
+					defer unlock()
+				}
 
 				current, err := cbClient.RetrieveEntity(ctx, entityID, map[string][]string{
 					"Accept": {"application/ld+json"},
@@ -403,6 +421,7 @@ func (app *contextBrokerApp) MergeEntity(ctx context.Context, tenant, entityID s
 // mergeEntity merges the fragment without the requests that Orion-LD cannot handle. A merge that adds an attribute, or adds
 // metadata such as observedAt or unitCode that an attribute does not have, is stored without any history, not even of the
 // other attributes in the same request (verified with 1.5.1 and 1.14.0). If the attribute has no metadata at all, 1.5.1 crashes.
+// Some objects are not merged correctly either, see mergeObject.
 //
 // Such attributes are written first, in requests of their own. The new ones come before all others since they are the
 // ones that the context source may refuse because of their names. If a later request fails, those before it remain. The
@@ -416,13 +435,17 @@ func mergeEntity(ctx context.Context, source client.ContextBrokerClient, entityI
 	stored := map[string]any{}
 	current.ForEachAttribute(func(_, name string, contents any) { stored[name] = contents })
 
+	objects, replaced := map[string]bool{}, map[string]bool{}
+	remaining.ForEachAttribute(func(_, name string, contents any) {
+		_, objects[name] = contents.(*properties.ObjectProperty)
+		replaced[name] = mergeObject(contents, stored[name], addsMetadata(contents, stored[name]))
+	})
+
 	added := remaining.Extract(func(name string, _ any) bool {
 		_, exists := stored[name]
 		return !exists
 	})
-	described := remaining.Extract(func(name string, contents any) bool {
-		return addsMetadata(contents, stored[name])
-	})
+	alone := remaining.Extract(func(name string, _ any) bool { return replaced[name] })
 
 	if len(added.AttributeNames()) > 0 {
 		result, err := source.AppendEntityAttributes(ctx, entityID, added, false, headers)
@@ -431,11 +454,15 @@ func mergeEntity(ctx context.Context, source client.ContextBrokerClient, entityI
 		}
 
 		// An attribute may exist even if we did not find it, if the fragment has its full IRI or if it was just added by
-		// another client. An append would replace it and its metadata.
+		// another client. An append would replace it and its metadata. An object would lose the keys that are not in the
+		// fragment, so the client gets an error instead.
 		if result.IsMultiStatus() {
 			for _, name := range added.AttributeNames() {
 				if slices.Contains(result.Updated, name) {
 					continue
+				}
+				if objects[name] {
+					return nil, errors.NewAlreadyExistsError(fmt.Sprintf("the object %s cannot be merged since it was not found with that name when the entity was read, but it exists", name))
 				}
 				if err := updateAttribute(ctx, source, entityID, name, added, headers); err != nil {
 					return nil, err
@@ -444,13 +471,13 @@ func mergeEntity(ctx context.Context, source client.ContextBrokerClient, entityI
 		}
 	}
 
-	for _, name := range described.AttributeNames() {
-		if err := updateAttribute(ctx, source, entityID, name, described, headers); err != nil {
+	for _, name := range alone.AttributeNames() {
+		if err := updateAttribute(ctx, source, entityID, name, alone, headers); err != nil {
 			return nil, err
 		}
 	}
 
-	written := len(added.AttributeNames()) + len(described.AttributeNames())
+	written := len(added.AttributeNames()) + len(alone.AttributeNames())
 	if written > 0 && len(remaining.AttributeNames()) == 0 {
 		return &ngsild.MergeEntityResult{}, nil
 	}
@@ -489,6 +516,8 @@ func metadata(attribute any) (observedAt, observedBy, unitCode bool) {
 	case *properties.TextListProperty:
 		return a.ObservedAt_ != nil, false, false
 	case *properties.ListProperty:
+		return a.ObservedAt_ != nil, a.ObservedBy != nil, a.UnitCode != nil
+	case *properties.ObjectProperty:
 		return a.ObservedAt_ != nil, a.ObservedBy != nil, a.UnitCode != nil
 	default:
 		return false, false, false
@@ -561,6 +590,10 @@ func (app *contextBrokerApp) UpdateEntityAttribute(ctx context.Context, tenant, 
 		return nil, err
 	}
 
+	if err := prepareObjects(fragment, false); err != nil {
+		return nil, err
+	}
+
 	result, err := cbClient.UpdateEntityAttribute(ctx, entityID, attributeName, fragment, headers)
 	if err != nil {
 		return nil, err
@@ -574,6 +607,10 @@ func (app *contextBrokerApp) UpdateEntityAttribute(ctx context.Context, tenant, 
 func (app *contextBrokerApp) AppendEntityAttributes(ctx context.Context, tenant, entityID string, fragment types.EntityFragment, overwrite bool, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
 	cbClient, err := app.sourceOfEntity(tenant, entityID)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := prepareObjects(fragment, false); err != nil {
 		return nil, err
 	}
 
@@ -591,6 +628,10 @@ func (app *contextBrokerApp) UpdateEntityAttributes(ctx context.Context, tenant,
 	sources, ok := app.tenants[tenant]
 	if !ok {
 		return nil, errors.NewUnknownTenantError(tenant)
+	}
+
+	if err := prepareObjects(fragment, false); err != nil {
+		return nil, err
 	}
 
 	for _, src := range sources {

@@ -87,6 +87,7 @@ func TestListsAreKept(t *testing.T) {
 		"booleans":         `{"type":"Property","value":[true,false]}`,
 		"different values": `{"type":"Property","value":["a",1,true]}`,
 		"lists":            `{"type":"Property","value":[[1,2],["a"]]}`,
+		"objects":          `{"type":"Property","value":[{"a":1},{"b":[{"c":true}]}],"observedAt":"2026-12-30T10:00:00Z"}`,
 		"times":            `{"type":"Property","value":[{"@type":"DateTime","@value":"2026-12-30T10:00:00Z"},{"@type":"DateTime","@value":"2026-12-30T11:00:00Z"}]}`,
 	} {
 		entity := `{"@context":["https://example.org/c.jsonld"],"id":"i","list":` + attribute + `,"type":"T"}`
@@ -110,9 +111,9 @@ func TestListsAreKept(t *testing.T) {
 		}
 	}
 
-	// Orion-LD 1.5.1 crashes when a list with nothing but a null is merged, and a list with one object becomes that object
+	// Orion-LD 1.5.1 crashes when a list with nothing but a null is merged
 	for value, want := range map[string]string{
-		`[null]`: `[]`, `[1,null,"a"]`: `[1,"a"]`, `[[null],[1]]`: `[[],[1]]`, `[{"a":1}]`: `[]`, `[[{"@type":"X","@value":1}],2]`: `[[],2]`,
+		`[null]`: `[]`, `[1,null,"a"]`: `[1,"a"]`, `[[null],[1]]`: `[[],[1]]`, `[{"a":1,"b":null,"c":[null]}]`: `[{"a":1,"c":[]}]`,
 	} {
 		e, err := NewFromJSON([]byte(`{"@context":["https://example.org/c.jsonld"],"id":"i","list":{"type":"Property","value":` + value + `},"type":"T"}`))
 		is.NoErr(err)
@@ -128,19 +129,67 @@ func TestListsAreKept(t *testing.T) {
 	is.Equal(string(b), `{"@context":["https://example.org/c.jsonld"],"id":"i","list":[1,true],"type":"T"}`)
 }
 
+func TestObjectsAreKept(t *testing.T) {
+	is := is.New(t)
+
+	for name, attribute := range map[string]string{
+		"address":      `{"type":"Property","value":{"addressLocality":"Örnsköldsvik","streetAddress":"\"A\" 1"}}`,
+		"metadata":     `{"type":"Property","value":{"a":1},"observedAt":"2026-12-30T10:00:00Z","observedBy":{"type":"Relationship","object":"urn:x"},"unitCode":"CEL"}`,
+		"all values":   `{"type":"Property","value":{"":1,"a.b":2.5,"c":true,"d":[1,"e"],"f":{"g":[{"h":{}}]},"i":[],"type":"Property","value":3}}`,
+		"empty":        `{"type":"Property","value":{}}`,
+		"null":         `{"type":"Property","value":{"a":null,"b":{"c":null}}}`,
+		"time inside":  `{"type":"Property","value":{"a":{"@type":"DateTime","@value":"2026-12-30T10:00:00Z"}}}`,
+		"another type": `{"type":"Property","value":{"@type":"Date","@value":"2026-12-30"}}`,
+		"json-ld keys": `{"type":"Property","value":{"@id":5}}`,
+	} {
+		entity := `{"@context":["https://example.org/c.jsonld"],"id":"i","object":` + attribute + `,"type":"T"}`
+		e, err := NewFromJSON([]byte(entity))
+		is.NoErr(err)
+
+		b, err := json.Marshal(e)
+		is.NoErr(err)
+		if string(b) != entity {
+			t.Errorf("%s:\n got %s\nwant %s", name, b, entity)
+		}
+
+		history := `{"@context":["https://example.org/c.jsonld"],"id":"i","object":[` + attribute + `],"type":"T"}`
+		et, err := NewTemporalFromJSON([]byte(history))
+		is.NoErr(err)
+
+		b, err = json.Marshal(et)
+		is.NoErr(err)
+		if string(b) != history {
+			t.Errorf("history of %s:\n got %s\nwant %s", name, b, history)
+		}
+	}
+
+	// Orion-LD 1.5.1 escapes texts and keys. After a merge, its history has the old value with the escaped key.
+	for range 20 { // The keys are read in random order
+		e, err := NewFromJSON([]byte(`{"@context":["https://example.org/c.jsonld"],"id":"i","object":{"type":"Property","value":{"h\\u00f6jd":1,"höjd":2,"\\u00e5":{"\\u00e4":"\\u00f6"}}},"type":"T"}`))
+		is.NoErr(err)
+		b, err := json.Marshal(e.(*EntityImpl).KeyValues())
+		is.NoErr(err)
+		is.Equal(string(b), `{"@context":["https://example.org/c.jsonld"],"id":"i","object":{"höjd":2,"å":{"ä":"ö"}},"type":"T"}`)
+	}
+
+	_, err := NewFromJSON([]byte(`{"@context":["https://example.org/c.jsonld"],"id":"i","object":{"type":"Property","value":{"a":1},"observedBy":{"type":"Relationship"}},"type":"T"}`))
+	is.True(err != nil)
+}
+
 // Mintaka answers with type instead of @type, and with the item itself if a list has one item
 func TestHistoryOfTimes(t *testing.T) {
 	is := is.New(t)
 
 	const history = `{"@context":["https://example.org/c.jsonld"],"id":"i","type":"T","seen":[
 		{"type":"Property","value":{"type":"DateTime","@value":"2026-12-30T08:00:00Z"},"observedAt":"2026-12-30T10:00:00Z"},
-		{"type":"Property","value":[{"type":"DateTime","@value":"2026-12-30T08:00:00Z"},1],"observedAt":"2026-12-30T11:00:00Z"}]}`
+		{"type":"Property","value":[{"type":"DateTime","@value":"2026-12-30T08:00:00Z"},1],"observedAt":"2026-12-30T11:00:00Z"},
+		{"type":"Property","value":{"a":[{"type":"DateTime","@value":"2026-12-30T08:00:00Z"}],"type":"DateTime"},"observedAt":"2026-12-30T12:00:00Z"}]}`
 	e, err := NewTemporalFromJSON([]byte(history))
 	is.NoErr(err)
 
 	b, err := json.Marshal(e)
 	is.NoErr(err)
-	is.Equal(string(b), `{"@context":["https://example.org/c.jsonld"],"id":"i","seen":[{"type":"Property","value":{"@type":"DateTime","@value":"2026-12-30T08:00:00Z"},"observedAt":"2026-12-30T10:00:00Z"},{"type":"Property","value":[{"@type":"DateTime","@value":"2026-12-30T08:00:00Z"},1],"observedAt":"2026-12-30T11:00:00Z"}],"type":"T"}`)
+	is.Equal(string(b), `{"@context":["https://example.org/c.jsonld"],"id":"i","seen":[{"type":"Property","value":{"@type":"DateTime","@value":"2026-12-30T08:00:00Z"},"observedAt":"2026-12-30T10:00:00Z"},{"type":"Property","value":[{"@type":"DateTime","@value":"2026-12-30T08:00:00Z"},1],"observedAt":"2026-12-30T11:00:00Z"},{"type":"Property","value":{"a":[{"@type":"DateTime","@value":"2026-12-30T08:00:00Z"}],"type":"DateTime"},"observedAt":"2026-12-30T12:00:00Z"}],"type":"T"}`)
 	is.Equal(e.Property("seen")[0].ObservedAt(), "2026-12-30T10:00:00Z")
 }
 

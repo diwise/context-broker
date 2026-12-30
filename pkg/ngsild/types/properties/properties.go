@@ -249,6 +249,38 @@ func NewListProperty(value []any) *ListProperty {
 	}
 }
 
+// ObjectProperty stores objects, such as an address. A date and time is stored in a DateTimeProperty.
+type ObjectProperty struct {
+	PropertyImpl
+	Val         map[string]any     `json:"value"`
+	ObservedAt_ *string            `json:"observedAt,omitempty"`
+	ObservedBy  types.Relationship `json:"observedBy,omitempty"`
+	UnitCode    *string            `json:"unitCode,omitempty"`
+}
+
+func (op *ObjectProperty) Type() string {
+	return op.PropertyImpl.Type
+}
+
+func (op *ObjectProperty) Value() any {
+	return op.Val
+}
+
+func (op *ObjectProperty) ObservedAt() string {
+	if op.ObservedAt_ != nil {
+		return *op.ObservedAt_
+	}
+	return ""
+}
+
+// NewObjectProperty accepts an object that can be encoded as JSON and returns a new ObjectProperty
+func NewObjectProperty(value map[string]any) *ObjectProperty {
+	return &ObjectProperty{
+		PropertyImpl: PropertyImpl{Type: "Property"},
+		Val:          value,
+	}
+}
+
 // NewNumberPropertyFromString accepts a value as a string and returns a new NumberProperty
 func NewNumberPropertyFromString(value string) *NumberProperty {
 	number, _ := strconv.ParseFloat(value, 64)
@@ -323,7 +355,7 @@ func UnmarshalP(body map[string]any) (types.Property, error) {
 		}
 		return bp, nil
 	case map[string]any:
-		return unmarshalPropertyObject(typedValue)
+		return unmarshalObject(typedValue, body)
 	case []any:
 		return unmarshalList(typedValue, body)
 	default:
@@ -332,12 +364,7 @@ func UnmarshalP(body map[string]any) (types.Property, error) {
 }
 
 func unmarshalList(list []any, body map[string]any) (types.Property, error) {
-	var observedAt *string
-	if timestamp, ok := body["observedAt"].(string); ok {
-		observedAt = &timestamp
-	}
-
-	list = cleanList(list)
+	list = clean(list, true).([]any)
 	texts := make([]string, 0, len(list))
 	for _, v := range list {
 		if text, ok := v.(string); ok {
@@ -347,48 +374,85 @@ func unmarshalList(list []any, body map[string]any) (types.Property, error) {
 
 	if len(texts) == len(list) {
 		tlp := NewTextListProperty(texts)
-		tlp.ObservedAt_ = observedAt
+		if observedAt, ok := body["observedAt"].(string); ok {
+			tlp.ObservedAt_ = &observedAt
+		}
 		return tlp, nil
 	}
 
+	var err error
 	lp := NewListProperty(list)
-	lp.ObservedAt_ = observedAt
-
-	if unitCode, ok := body["unitCode"].(string); ok {
-		lp.UnitCode = &unitCode
-	}
-	if observedBy, ok := body["observedBy"].(map[string]any); ok {
-		r, err := relationships.UnmarshalR(observedBy)
-		if err != nil {
-			return nil, fmt.Errorf("observedBy is not a valid relationship: %w", err)
-		}
-		lp.ObservedBy = r
+	lp.ObservedAt_, lp.ObservedBy, lp.UnitCode, err = unmarshalMetadata(body)
+	if err != nil {
+		return nil, err
 	}
 
 	return lp, nil
 }
 
-// cleanList removes null, which is not a value in NGSI-LD and makes Orion-LD 1.5.1 crash if it is alone in a list.
-// It also removes objects that are not supported as the value of a property. Orion-LD stores a list with one item as
-// that item, so the entity could not be read again.
-func cleanList(list []any) []any {
-	cleaned := make([]any, 0, len(list))
-	for _, v := range list {
-		switch typedValue := v.(type) {
-		case nil:
-		case string:
-			cleaned = append(cleaned, sanitizeString(typedValue))
-		case []any:
-			cleaned = append(cleaned, cleanList(typedValue))
-		case map[string]any:
-			if _, err := unmarshalPropertyObject(typedValue); err == nil {
-				cleaned = append(cleaned, v)
-			}
-		default:
-			cleaned = append(cleaned, v)
+// unmarshalObject accepts all objects, since a value that is already stored must not make the whole entity unreadable.
+// The objects that a client is allowed to write are checked when they are written.
+func unmarshalObject(object, body map[string]any) (types.Property, error) {
+	if dateTime, ok := object["@value"].(string); ok && object["@type"] == "DateTime" {
+		return NewDateTimeProperty(dateTime), nil
+	}
+
+	var err error
+	op := NewObjectProperty(clean(object, false).(map[string]any))
+	op.ObservedAt_, op.ObservedBy, op.UnitCode, err = unmarshalMetadata(body)
+	if err != nil {
+		return nil, err
+	}
+
+	return op, nil
+}
+
+func unmarshalMetadata(body map[string]any) (observedAt *string, observedBy types.Relationship, unitCode *string, err error) {
+	if timestamp, ok := body["observedAt"].(string); ok {
+		observedAt = &timestamp
+	}
+	if code, ok := body["unitCode"].(string); ok {
+		unitCode = &code
+	}
+	if relationship, ok := body["observedBy"].(map[string]any); ok {
+		observedBy, err = relationships.UnmarshalR(relationship)
+		if err != nil {
+			err = fmt.Errorf("observedBy is not a valid relationship: %w", err)
 		}
 	}
-	return cleaned
+	return
+}
+
+// clean returns the value without the escape sequences that Orion-LD 1.5.1 adds to texts and keys. It also removes null
+// from lists, and from objects in lists. Null is not a value in NGSI-LD, and a list with nothing but a null makes Orion-LD
+// 1.5.1 crash. Other objects keep null, since it removes a key when an entity is merged.
+func clean(value any, inList bool) any {
+	switch v := value.(type) {
+	case string:
+		return sanitizeString(v)
+	case []any:
+		list := make([]any, 0, len(v))
+		for _, item := range v {
+			if item != nil {
+				list = append(list, clean(item, true))
+			}
+		}
+		return list
+	case map[string]any:
+		object := make(map[string]any, len(v))
+		for key, item := range v {
+			name := sanitizeString(key)
+			if _, exists := v[name]; exists && name != key {
+				continue // The history of 1.5.1 has the old value with the escaped key and the new value with the real key
+			}
+			if item != nil || !inList {
+				object[name] = clean(item, inList)
+			}
+		}
+		return object
+	default:
+		return value
+	}
 }
 
 func sanitizeString(input string) string {
@@ -408,32 +472,4 @@ func sanitizeString(input string) string {
 	}
 
 	return input
-}
-
-func unmarshalPropertyObject(object map[string]any) (types.Property, error) {
-	objectType, ok := object["@type"]
-	if !ok {
-		return nil, fmt.Errorf("property objects without a @type attribute are not supported")
-	}
-
-	objectValue, ok := object["@value"]
-	if !ok {
-		return nil, fmt.Errorf("property objects without a @value attribute are not supported")
-	}
-
-	objectTypeStr, ok := objectType.(string)
-	if !ok {
-		return nil, fmt.Errorf("property object @type not convertible to string")
-	}
-
-	switch objectTypeStr {
-	case "DateTime":
-		dateTimeStr, ok := objectValue.(string)
-		if !ok {
-			return nil, fmt.Errorf("datetime property @value not convertible to string")
-		}
-		return NewDateTimeProperty(dateTimeStr), nil
-	default:
-		return nil, fmt.Errorf("property object of type %s not supported", objectTypeStr)
-	}
 }
