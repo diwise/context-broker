@@ -198,6 +198,24 @@ func TestUpdateEntityAttribute(t *testing.T) {
 	is.Equal(s.RequestCount(), 1)
 }
 
+func TestCreateEntityWithBoolean(t *testing.T) {
+	is := is.New(t)
+
+	s := testutils.NewMockServiceThat(
+		Expects(
+			is,
+			method(http.MethodPost),
+			body("{\"@context\":[\"https://raw.githubusercontent.com/diwise/context-broker/main/assets/jsonldcontexts/default-context.jsonld\"],\"id\":\"id\",\"open\":{\"type\":\"Property\",\"value\":false,\"observedAt\":\"2006-01-02T15:04:05Z\"},\"type\":\"Road\"}"),
+		),
+		Returns(response.Code(http.StatusCreated)),
+	)
+	defer s.Close()
+
+	entity, _ := entities.New("id", "Road", decorators.Boolean("open", false, properties.BoolObservedAt("2006-01-02T15:04:05Z")))
+	_, err := NewContextBrokerClient(s.URL()).CreateEntity(context.Background(), entity, nil)
+	is.NoErr(err)
+}
+
 func TestAppendEntityAttributes(t *testing.T) {
 	is := is.New(t)
 

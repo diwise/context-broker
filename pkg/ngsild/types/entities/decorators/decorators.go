@@ -44,6 +44,14 @@ func DateTimeIfNotZero(name string, dt time.Time) entities.EntityDecoratorFunc {
 	return DateTime(name, dt.Format(time.RFC3339))
 }
 
+func Boolean(name string, value bool, decorators ...properties.BooleanPropertyDecoratorFunc) entities.EntityDecoratorFunc {
+	bp := properties.NewBooleanProperty(value)
+	for _, decorator := range decorators {
+		decorator(bp)
+	}
+	return entities.P(name, bp)
+}
+
 func Description(desc string) entities.EntityDecoratorFunc {
 	return Text(properties.Description, desc)
 }

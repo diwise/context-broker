@@ -50,6 +50,51 @@ func NewNumberProperty(value float64) *NumberProperty {
 	}
 }
 
+// BooleanProperty stores the values true and false
+type BooleanProperty struct {
+	PropertyImpl
+	Val         bool               `json:"value"`
+	ObservedAt_ *string            `json:"observedAt,omitempty"`
+	ObservedBy  types.Relationship `json:"observedBy,omitempty"`
+}
+
+type BooleanPropertyDecoratorFunc func(bp *BooleanProperty)
+
+func BoolObservedAt(timestamp string) BooleanPropertyDecoratorFunc {
+	return func(bp *BooleanProperty) {
+		bp.ObservedAt_ = &timestamp
+	}
+}
+
+func BoolObservedBy(object string) BooleanPropertyDecoratorFunc {
+	return func(bp *BooleanProperty) {
+		bp.ObservedBy = relationships.NewSingleObjectRelationship(object)
+	}
+}
+
+func (bp *BooleanProperty) Type() string {
+	return bp.PropertyImpl.Type
+}
+
+func (bp *BooleanProperty) Value() any {
+	return bp.Val
+}
+
+func (bp *BooleanProperty) ObservedAt() string {
+	if bp.ObservedAt_ != nil {
+		return *bp.ObservedAt_
+	}
+	return ""
+}
+
+// NewBooleanProperty accepts a value as a bool and returns a new BooleanProperty
+func NewBooleanProperty(value bool) *BooleanProperty {
+	return &BooleanProperty{
+		PropertyImpl: PropertyImpl{Type: "Property"},
+		Val:          value,
+	}
+}
+
 // Property contains the mandatory Type property
 type PropertyImpl struct {
 	Type string `json:"type"`
@@ -223,6 +268,20 @@ func UnmarshalP(body map[string]any) (types.Property, error) {
 			}
 		}
 		return tp, nil
+	case bool:
+		bp := NewBooleanProperty(typedValue)
+
+		if observedAt, ok := body["observedAt"].(string); ok {
+			bp.ObservedAt_ = &observedAt
+		}
+		if observedBy, ok := body["observedBy"].(map[string]any); ok {
+			r, err := relationships.UnmarshalR(observedBy)
+			if err != nil {
+				return nil, fmt.Errorf("observedBy is not a valid relationship: %w", err)
+			}
+			bp.ObservedBy = r
+		}
+		return bp, nil
 	case map[string]any:
 		return unmarshalPropertyObject(typedValue)
 	case []any:

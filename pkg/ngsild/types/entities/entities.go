@@ -454,6 +454,12 @@ func ValidateFragmentAttributes(fragment types.EntityFragment, expectations map[
 			delete(expectations, attributeName)
 
 			switch v := contents.(type) {
+			case *properties.BooleanProperty:
+				{
+					if expect != v.Val {
+						err = errors.Join(err, fmt.Errorf("attribute %s value %t != %v", attributeName, v.Val, expect))
+					}
+				}
 			case *properties.DateTimeProperty:
 				{
 					expectValue := expect.(string)

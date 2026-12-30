@@ -369,6 +369,10 @@ func (app *contextBrokerApp) MergeEntity(ctx context.Context, tenant, entityID s
 									c, cok := cc.(*properties.TextProperty)
 									f, fok := fc.(*properties.TextProperty)
 									return cok && fok && strings.EqualFold(c.Val, f.Val) && eqTime(c.ObservedAt(), f.ObservedAt())
+								case *properties.BooleanProperty:
+									c, cok := cc.(*properties.BooleanProperty)
+									f, fok := fc.(*properties.BooleanProperty)
+									return cok && fok && c.Val == f.Val && eqTime(c.ObservedAt(), f.ObservedAt())
 								case *properties.TextListProperty:
 									//TODO: impl support for TextListProperty?
 									return false
@@ -478,6 +482,8 @@ func metadata(attribute any) (observedAt, observedBy, unitCode bool) {
 	switch a := attribute.(type) {
 	case *properties.NumberProperty:
 		return a.ObservedAt_ != nil, a.ObservedBy != nil, a.UnitCode != nil
+	case *properties.BooleanProperty:
+		return a.ObservedAt_ != nil, a.ObservedBy != nil, false
 	case *properties.TextProperty:
 		return a.ObservedAt_ != nil, false, false
 	case *properties.TextListProperty:
