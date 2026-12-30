@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -138,6 +140,46 @@ func (e *EntityImpl) RemoveAttribute(predicate func(attributeType, attributeName
 	}
 
 	e.properties = props
+}
+
+// Context returns the JSON-LD context that the names of the attributes belong to.
+func (e EntityImpl) Context() []string {
+	return e.context
+}
+
+// AttributeNames returns the names of all properties and relationships in alphabetical order.
+func (e EntityImpl) AttributeNames() []string {
+	names := make([]string, 0, len(e.properties)+len(e.relationships))
+	names = slices.AppendSeq(names, maps.Keys(e.properties))
+	names = slices.AppendSeq(names, maps.Keys(e.relationships))
+	slices.Sort(names)
+
+	return names
+}
+
+// Extract moves the attributes that match the predicate to a new fragment with the same context.
+func (e *EntityImpl) Extract(predicate func(attributeName string, contents any) bool) *EntityImpl {
+	extracted := &EntityImpl{
+		context:       e.context,
+		properties:    map[string]types.Property{},
+		relationships: map[string]types.Relationship{},
+	}
+
+	for k, v := range e.properties {
+		if predicate(k, v) {
+			extracted.properties[k] = v
+			delete(e.properties, k)
+		}
+	}
+
+	for k, v := range e.relationships {
+		if predicate(k, v) {
+			extracted.relationships[k] = v
+			delete(e.relationships, k)
+		}
+	}
+
+	return extracted
 }
 
 func (e EntityImpl) ForEachAttribute(callback func(attributeType, attributeName string, contents any)) error {

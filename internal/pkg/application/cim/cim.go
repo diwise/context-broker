@@ -12,6 +12,14 @@ type EntityAttributesUpdater interface {
 	UpdateEntityAttributes(ctx context.Context, tenant, entityID string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
 }
 
+type EntityAttributeUpdater interface {
+	UpdateEntityAttribute(ctx context.Context, tenant, entityID, attributeName string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
+}
+
+type EntityAttributesAppender interface {
+	AppendEntityAttributes(ctx context.Context, tenant, entityID string, fragment types.EntityFragment, overwrite bool, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
+}
+
 type EntityCreator interface {
 	CreateEntity(ctx context.Context, tenant string, entity types.Entity, headers map[string][]string) (*ngsild.CreateEntityResult, error)
 }
@@ -58,6 +66,8 @@ type EntityDeleter interface {
 
 type ContextInformationManager interface {
 	EntityAttributesUpdater
+	EntityAttributeUpdater
+	EntityAttributesAppender
 	EntityCreator
 	EntityMerger
 	EntityQuerier

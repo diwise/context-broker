@@ -34,7 +34,7 @@ func NewQueryTemporalEvolutionOfEntitiesHandler(
 		ctx := r.Context()
 		tenant := GetTenantFromContext(ctx)
 
-		propagatedHeaders := extractHeaders(r, "Accept", "Link")
+		propagatedHeaders := headersForReading(r)
 
 		ctx, span := tracer.Start(ctx, "query-temporal-entities",
 			trace.WithAttributes(
@@ -43,10 +43,7 @@ func NewQueryTemporalEvolutionOfEntitiesHandler(
 		)
 		defer func() { tracing.RecordAnyErrorAndEndSpan(err, span) }()
 
-		contentType := r.Header.Get("Accept")
-		if contentType == "" {
-			contentType = "application/ld+json"
-		}
+		contentType := responseContentType(r, contentTypeJSONLD, contentTypeJSON)
 
 		traceID, ctx, log := o11y.AddTraceIDToLoggerAndStoreInContext(
 			span,
@@ -93,6 +90,9 @@ func NewQueryTemporalEvolutionOfEntitiesHandler(
 		}
 
 		responseBody, err := json.Marshal(temporals)
+		if err == nil {
+			responseBody, err = formatResponse(w, contentType, responseBody)
+		}
 
 		if err != nil {
 			log.Error("failed to convert or marshal response entity", "err", err.Error())
@@ -118,7 +118,7 @@ func NewRetrieveTemporalEvolutionOfAnEntityHandler(
 		tenant := GetTenantFromContext(ctx)
 		entityID, _ := url.QueryUnescape(chi.URLParam(r, "entityId"))
 
-		propagatedHeaders := extractHeaders(r, "Accept", "Link")
+		propagatedHeaders := headersForReading(r)
 
 		ctx, span := tracer.Start(ctx, "retrieve-temporal-entity",
 			trace.WithAttributes(
@@ -128,10 +128,7 @@ func NewRetrieveTemporalEvolutionOfAnEntityHandler(
 		)
 		defer func() { tracing.RecordAnyErrorAndEndSpan(err, span) }()
 
-		contentType := r.Header.Get("Accept")
-		if contentType == "" {
-			contentType = "application/ld+json"
-		}
+		contentType := responseContentType(r, contentTypeJSONLD, contentTypeJSON)
 
 		traceID, ctx, log := o11y.AddTraceIDToLoggerAndStoreInContext(
 			span,
@@ -164,6 +161,9 @@ func NewRetrieveTemporalEvolutionOfAnEntityHandler(
 		}
 
 		responseBody, err := json.Marshal(result.Found)
+		if err == nil {
+			responseBody, err = formatResponse(w, contentType, responseBody)
+		}
 
 		if err != nil {
 			log.Error("failed to convert or marshal response entity", "err", err.Error())

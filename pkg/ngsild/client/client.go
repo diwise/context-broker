@@ -35,6 +35,8 @@ type ContextBrokerClient interface {
 	RetrieveTemporalEvolutionOfEntity(ctx context.Context, entityID string, headers map[string][]string, parameters ...RequestDecoratorFunc) (*ngsild.RetrieveTemporalEvolutionOfEntityResult, error)
 	MergeEntity(ctx context.Context, entityID string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.MergeEntityResult, error)
 	UpdateEntityAttributes(ctx context.Context, entityID string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
+	UpdateEntityAttribute(ctx context.Context, entityID, attributeName string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
+	AppendEntityAttributes(ctx context.Context, entityID string, fragment types.EntityFragment, overwrite bool, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
 	DeleteEntity(ctx context.Context, entityID string) (*ngsild.DeleteEntityResult, error)
 }
 
@@ -420,6 +422,101 @@ func (c cbClient) UpdateEntityAttributes(ctx context.Context, entityID string, f
 	}
 
 	return ngsild.NewUpdateEntityAttributesResult(responseBody)
+}
+
+// UpdateEntityAttribute updates one existing attribute with the contents that it has in the fragment. Metadata that
+// the attribute already has, and that is not in the fragment, is kept.
+func (c cbClient) UpdateEntityAttribute(ctx context.Context, entityID, attributeName string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+	contents, err := unpack(fragment)
+	if err != nil {
+		return nil, err
+	}
+
+	attribute := map[string]json.RawMessage{}
+	if err := json.Unmarshal(contents[attributeName], &attribute); err != nil {
+		return nil, errors.NewBadRequestDataError(fmt.Sprintf("attribute %s not found in fragment", attributeName))
+	}
+	attribute["@context"] = contents["@context"]
+
+	return c.writeAttributes(ctx, "update-entity-attribute", http.MethodPatch, entityID, "/attrs/"+url.PathEscape(attributeName), attribute, headers)
+}
+
+// AppendEntityAttributes adds the attributes in the fragment to an existing entity. An attribute that the entity
+// already has is either replaced, together with its metadata, or left as it is and reported as not updated.
+func (c cbClient) AppendEntityAttributes(ctx context.Context, entityID string, fragment types.EntityFragment, overwrite bool, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+	contents, err := unpack(fragment)
+	if err != nil {
+		return nil, err
+	}
+
+	// Orion-LD 1.5.1 crashes if the body has a type
+	delete(contents, "id")
+	delete(contents, "type")
+
+	path := "/attrs"
+	if !overwrite {
+		path += "?options=noOverwrite"
+	}
+
+	return c.writeAttributes(ctx, "append-entity-attributes", http.MethodPost, entityID, path, contents, headers)
+}
+
+func unpack(fragment types.EntityFragment) (map[string]json.RawMessage, error) {
+	body, err := fragment.MarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+
+	contents := map[string]json.RawMessage{}
+	return contents, json.Unmarshal(body, &contents)
+}
+
+func (c cbClient) writeAttributes(ctx context.Context, spanName, method, entityID, path string, contents map[string]json.RawMessage, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+	var err error
+
+	ctx, span := tracer.Start(ctx, spanName,
+		trace.WithAttributes(attribute.String(TraceAttributeNGSILDTenant, c.tenant)),
+		trace.WithAttributes(attribute.String(TraceAttributeEntityID, entityID)),
+	)
+	defer func() { tracing.RecordAnyErrorAndEndSpan(err, span) }()
+
+	body, err := json.Marshal(contents)
+	if err != nil {
+		return nil, err
+	}
+
+	response, responseBody, err := c.callContextSource(
+		ctx, method, c.baseURL+"/ngsi-ld/v1/entities/"+url.QueryEscape(entityID)+path, bytes.NewBuffer(body), headers,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	if response.StatusCode == http.StatusBadRequest {
+		// Orion-LD responds with 400 instead of 207 if noOverwrite is used and all of the attributes exist
+		report := struct {
+			Title      string   `json:"title"`
+			Attributes []string `json:"attributes"`
+		}{}
+		if json.Unmarshal(responseBody, &report) == nil && report.Title == "attribute already exists" && len(report.Attributes) > 0 {
+			responseBody = fmt.Appendf(nil, `{"updated":[],"notUpdated":[%s]}`, responseBody)
+			response.StatusCode = http.StatusMultiStatus
+		}
+	}
+
+	if response.StatusCode != http.StatusNoContent && response.StatusCode != http.StatusMultiStatus {
+		contentType := response.Header.Get("Content-Type")
+		if response.StatusCode >= http.StatusBadRequest && response.StatusCode <= http.StatusInternalServerError {
+			err = errors.NewErrorFromProblemReport(response.StatusCode, contentType, responseBody)
+			return nil, err
+		}
+
+		err = fmt.Errorf("context source returned status code %d (content-type: %s, body: %s)", response.StatusCode, contentType, string(responseBody))
+		return nil, err
+	}
+
+	result, err := ngsild.NewUpdateEntityAttributesResult(responseBody)
+	return result, err
 }
 
 func (c cbClient) QueryEntities(ctx context.Context, entityTypes, entityAttributes []string, query string, headers map[string][]string) (*ngsild.QueryEntitiesResult, error) {

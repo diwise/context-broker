@@ -334,7 +334,7 @@ func (app *contextBrokerApp) MergeEntity(ctx context.Context, tenant, entityID s
 
 				current, err := cbClient.RetrieveEntity(ctx, entityID, map[string][]string{
 					"Accept": {"application/ld+json"},
-					"Link":   {entities.LinkHeader},
+					"Link":   {linkHeader(fragment)},
 				})
 				if err != nil {
 					return nil, err
@@ -381,26 +381,12 @@ func (app *contextBrokerApp) MergeEntity(ctx context.Context, tenant, entityID s
 					})
 				}
 
-				result, err := cbClient.MergeEntity(ctx, entityID, fragment, headers)
+				result, err := mergeEntity(ctx, cbClient, entityID, current, fragment, headers)
 				if err != nil {
 					return result, err
 				}
 
-				if app.notifier != nil {
-					// Spawn a go routine to fetch the updated entity in its entirety
-					go func() {
-						delete(headers, "Content-Type")
-						headers["Accept"] = []string{"application/ld+json"}
-						headers["Link"] = []string{entities.LinkHeader}
-
-						ctx := context.WithoutCancel(ctx)
-
-						entity, err := cbClient.RetrieveEntity(ctx, entityID, headers)
-						if err == nil {
-							app.notifier.EntityUpdated(ctx, entity, tenant)
-						}
-					}()
-				}
+				app.notifyEntityUpdated(ctx, cbClient, tenant, entityID, headers)
 
 				return result, err
 			}
@@ -408,6 +394,189 @@ func (app *contextBrokerApp) MergeEntity(ctx context.Context, tenant, entityID s
 	}
 
 	return nil, errors.NewNotFoundError(fmt.Sprintf("no context source found that could update attributes for entity %s", entityID))
+}
+
+// mergeEntity merges the fragment without the requests that Orion-LD cannot handle. A merge that adds an attribute, or adds
+// metadata such as observedAt or unitCode that an attribute does not have, is stored without any history, not even of the
+// other attributes in the same request (verified with 1.5.1 and 1.14.0). If the attribute has no metadata at all, 1.5.1 crashes.
+//
+// Such attributes are written first, in requests of their own. The new ones come before all others since they are the
+// ones that the context source may refuse because of their names. If a later request fails, those before it remain. The
+// client gets the error and can send the same fragment again.
+func mergeEntity(ctx context.Context, source client.ContextBrokerClient, entityID string, current types.Entity, fragment types.EntityFragment, headers map[string][]string) (*ngsild.MergeEntityResult, error) {
+	remaining, ok := fragment.(*entities.EntityImpl)
+	if !ok {
+		return source.MergeEntity(ctx, entityID, fragment, headers)
+	}
+
+	stored := map[string]any{}
+	current.ForEachAttribute(func(_, name string, contents any) { stored[name] = contents })
+
+	added := remaining.Extract(func(name string, _ any) bool {
+		_, exists := stored[name]
+		return !exists
+	})
+	described := remaining.Extract(func(name string, contents any) bool {
+		return addsMetadata(contents, stored[name])
+	})
+
+	if len(added.AttributeNames()) > 0 {
+		result, err := source.AppendEntityAttributes(ctx, entityID, added, false, headers)
+		if err != nil {
+			return nil, err
+		}
+
+		// An attribute may exist even if we did not find it, if the fragment has its full IRI or if it was just added by
+		// another client. An append would replace it and its metadata.
+		if result.IsMultiStatus() {
+			for _, name := range added.AttributeNames() {
+				if slices.Contains(result.Updated, name) {
+					continue
+				}
+				if err := updateAttribute(ctx, source, entityID, name, added, headers); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+
+	for _, name := range described.AttributeNames() {
+		if err := updateAttribute(ctx, source, entityID, name, described, headers); err != nil {
+			return nil, err
+		}
+	}
+
+	written := len(added.AttributeNames()) + len(described.AttributeNames())
+	if written > 0 && len(remaining.AttributeNames()) == 0 {
+		return &ngsild.MergeEntityResult{}, nil
+	}
+
+	return source.MergeEntity(ctx, entityID, remaining, headers)
+}
+
+func updateAttribute(ctx context.Context, source client.ContextBrokerClient, entityID, name string, fragment types.EntityFragment, headers map[string][]string) error {
+	result, err := source.UpdateEntityAttribute(ctx, entityID, name, fragment, headers)
+	if err != nil {
+		return err
+	}
+	if result.IsMultiStatus() {
+		return errors.NewBadRequestDataError(fmt.Sprintf("failed to update attribute %s: %s", name, result.Bytes()))
+	}
+
+	return nil
+}
+
+// addsMetadata returns true if the attribute has any metadata that the stored attribute does not have
+func addsMetadata(attribute, stored any) bool {
+	observedAt, observedBy, unitCode := metadata(attribute)
+	storedObservedAt, storedObservedBy, storedUnitCode := metadata(stored)
+
+	return observedAt && !storedObservedAt || observedBy && !storedObservedBy || unitCode && !storedUnitCode
+}
+
+func metadata(attribute any) (observedAt, observedBy, unitCode bool) {
+	switch a := attribute.(type) {
+	case *properties.NumberProperty:
+		return a.ObservedAt_ != nil, a.ObservedBy != nil, a.UnitCode != nil
+	case *properties.TextProperty:
+		return a.ObservedAt_ != nil, false, false
+	case *properties.TextListProperty:
+		return a.ObservedAt_ != nil, false, false
+	default:
+		return false, false, false
+	}
+}
+
+// linkHeader refers to the context of the fragment, so that a stored entity has the same names for the same attributes.
+func linkHeader(fragment types.EntityFragment) string {
+	f, ok := fragment.(*entities.EntityImpl)
+	if !ok || len(f.Context()) == 0 || slices.Contains(f.Context(), entities.DefaultContextURL) {
+		return entities.LinkHeader
+	}
+
+	// The core context applies to all entities and does not say anything about other attributes
+	context := f.Context()[0]
+	for _, url := range f.Context() {
+		if !strings.Contains(url, "ngsi-ld-core-context") {
+			context = url
+			break
+		}
+	}
+
+	return strings.Replace(entities.LinkHeader, entities.DefaultContextURL, context, 1)
+}
+
+// notifyEntityUpdated spawns a go routine to fetch the updated entity in its entirety
+func (app *contextBrokerApp) notifyEntityUpdated(ctx context.Context, cbClient client.ContextBrokerClient, tenant, entityID string, headers map[string][]string) {
+	if app.notifier == nil {
+		return
+	}
+
+	go func() {
+		delete(headers, "Content-Type")
+		headers["Accept"] = []string{"application/ld+json"}
+		headers["Link"] = []string{entities.LinkHeader}
+
+		ctx := context.WithoutCancel(ctx)
+
+		entity, err := cbClient.RetrieveEntity(ctx, entityID, headers)
+		if err == nil {
+			app.notifier.EntityUpdated(ctx, entity, tenant)
+		}
+	}()
+}
+
+// sourceOfEntity returns a client for the first context source with a matching id pattern
+func (app *contextBrokerApp) sourceOfEntity(tenant, entityID string) (client.ContextBrokerClient, error) {
+	sources, ok := app.tenants[tenant]
+	if !ok {
+		return nil, errors.NewUnknownTenantError(tenant)
+	}
+
+	for _, src := range sources {
+		for _, reginfo := range src.Information {
+			for _, entityInfo := range reginfo.Entities {
+				regexpForID, err := regexp.CompilePOSIX(entityInfo.IDPattern)
+				if err == nil && regexpForID.MatchString(entityID) {
+					return client.NewContextBrokerClient(src.Endpoint, client.Debug(app.debugClient)), nil
+				}
+			}
+		}
+	}
+
+	return nil, errors.NewNotFoundError(fmt.Sprintf("no context source found that could update attributes for entity %s", entityID))
+}
+
+func (app *contextBrokerApp) UpdateEntityAttribute(ctx context.Context, tenant, entityID, attributeName string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+	cbClient, err := app.sourceOfEntity(tenant, entityID)
+	if err != nil {
+		return nil, err
+	}
+
+	result, err := cbClient.UpdateEntityAttribute(ctx, entityID, attributeName, fragment, headers)
+	if err != nil {
+		return nil, err
+	}
+
+	app.notifyEntityUpdated(ctx, cbClient, tenant, entityID, headers)
+
+	return result, nil
+}
+
+func (app *contextBrokerApp) AppendEntityAttributes(ctx context.Context, tenant, entityID string, fragment types.EntityFragment, overwrite bool, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+	cbClient, err := app.sourceOfEntity(tenant, entityID)
+	if err != nil {
+		return nil, err
+	}
+
+	result, err := cbClient.AppendEntityAttributes(ctx, entityID, fragment, overwrite, headers)
+	if err != nil {
+		return nil, err
+	}
+
+	app.notifyEntityUpdated(ctx, cbClient, tenant, entityID, headers)
+
+	return result, nil
 }
 
 func (app *contextBrokerApp) UpdateEntityAttributes(ctx context.Context, tenant, entityID string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
@@ -435,21 +604,7 @@ func (app *contextBrokerApp) UpdateEntityAttributes(ctx context.Context, tenant,
 					return result, err
 				}
 
-				if app.notifier != nil {
-					// Spawn a go routine to fetch the updated entity in its entirety
-					go func() {
-						delete(headers, "Content-Type")
-						headers["Accept"] = []string{"application/ld+json"}
-						headers["Link"] = []string{entities.LinkHeader}
-
-						ctx := context.WithoutCancel(ctx)
-
-						entity, err := cbClient.RetrieveEntity(ctx, entityID, headers)
-						if err == nil {
-							app.notifier.EntityUpdated(ctx, entity, tenant)
-						}
-					}()
-				}
+				app.notifyEntityUpdated(ctx, cbClient, tenant, entityID, headers)
 
 				return result, err
 			}

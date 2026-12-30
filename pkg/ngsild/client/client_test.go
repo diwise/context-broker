@@ -169,6 +169,103 @@ func TestUpdateEntityAttributesWithMetaData(t *testing.T) {
 	is.Equal(s.RequestCount(), 1)
 }
 
+func TestUpdateEntityAttribute(t *testing.T) {
+	is := is.New(t)
+
+	s := testutils.NewMockServiceThat(
+		Expects(
+			is,
+			method(http.MethodPatch),
+			path("/ngsi-ld/v1/entities/id/attrs/waterConsumption"),
+			body("{\"@context\":[\"https://raw.githubusercontent.com/diwise/context-broker/main/assets/jsonldcontexts/default-context.jsonld\"],\"type\":\"Property\",\"unitCode\":\"LTR\",\"value\":100}"),
+		),
+		Returns(response.Code(http.StatusNoContent)),
+	)
+	defer s.Close()
+
+	c := NewContextBrokerClient(s.URL())
+
+	fragment, _ := entities.NewFragment(
+		decorators.Number("waterConsumption", 100.0, properties.UnitCode("LTR")),
+		decorators.Number("temperature", 7.0),
+	)
+	_, err := c.UpdateEntityAttribute(context.Background(), "id", "waterConsumption", fragment, nil)
+	is.NoErr(err)
+	is.Equal(s.RequestCount(), 1)
+
+	_, err = c.UpdateEntityAttribute(context.Background(), "id", "humidity", fragment, nil)
+	is.True(errors.Is(err, ngsierrors.ErrBadRequest)) // the attribute is not in the fragment
+	is.Equal(s.RequestCount(), 1)
+}
+
+func TestAppendEntityAttributes(t *testing.T) {
+	is := is.New(t)
+
+	s := testutils.NewMockServiceThat(
+		Expects(
+			is,
+			method(http.MethodPost),
+			path("/ngsi-ld/v1/entities/id/attrs"),
+			body("{\"@context\":[\"https://raw.githubusercontent.com/diwise/context-broker/main/assets/jsonldcontexts/default-context.jsonld\"],\"temperature\":{\"type\":\"Property\",\"value\":7}}"),
+		),
+		Returns(
+			response.ContentType("application/json"),
+			response.Code(http.StatusMultiStatus),
+			response.Body([]byte(`{"updated":[],"notUpdated":[{"title":"Bad Input","attributes":["temperature"]}]}`)),
+		),
+	)
+	defer s.Close()
+
+	c := NewContextBrokerClient(s.URL())
+
+	entity, _ := entities.New("id", "Road", decorators.Number("temperature", 7.0))
+	result, err := c.AppendEntityAttributes(context.Background(), "id", entity, true, nil)
+	is.NoErr(err)
+	is.True(result.IsMultiStatus())
+	is.Equal(result.NotUpdated[0].AttributeName, "temperature")
+	is.Equal(result.NotUpdated[0].Reason, "Bad Input")
+}
+
+// Orion-LD responds with 207 if some of the attributes exist, but with 400 if all of them do
+func TestAppendEntityAttributesWithoutOverwriting(t *testing.T) {
+	is := is.New(t)
+
+	s := testutils.NewMockServiceThat(
+		Expects(is, method(http.MethodPost), path("/ngsi-ld/v1/entities/id/attrs"), QueryParamEquals("options", "noOverwrite")),
+		Returns(
+			response.ContentType("application/json"),
+			response.Code(http.StatusBadRequest),
+			response.Body([]byte(`{"title":"attribute already exists","detail":"overwrite is not allowed","attributes":["temperature"]}`)),
+		),
+	)
+	defer s.Close()
+
+	fragment, _ := entities.NewFragment(decorators.Number("temperature", 7.0))
+	result, err := NewContextBrokerClient(s.URL()).AppendEntityAttributes(context.Background(), "id", fragment, false, nil)
+	is.NoErr(err)
+	is.True(result.IsMultiStatus())
+	is.Equal(result.NotUpdated[0].AttributeName, "temperature")
+	is.Equal(result.NotUpdated[0].Reason, "attribute already exists: overwrite is not allowed")
+}
+
+func TestAppendEntityAttributesReportsErrors(t *testing.T) {
+	is := is.New(t)
+
+	s := testutils.NewMockServiceThat(
+		Expects(is, method(http.MethodPost)),
+		Returns(
+			response.ContentType("application/problem+json"),
+			response.Code(http.StatusNotFound),
+			response.Body([]byte(`{"type":"https://uri.etsi.org/ngsi-ld/errors/ResourceNotFound","title":"t","detail":"d"}`)),
+		),
+	)
+	defer s.Close()
+
+	fragment, _ := entities.NewFragment(decorators.Number("temperature", 7.0))
+	_, err := NewContextBrokerClient(s.URL()).AppendEntityAttributes(context.Background(), "id", fragment, true, nil)
+	is.True(errors.Is(err, ngsierrors.ErrNotFound))
+}
+
 func TestDeleteEntity(t *testing.T) {
 	is := is.New(t)
 

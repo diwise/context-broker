@@ -8,12 +8,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/diwise/context-broker/internal/pkg/application/cim"
 	"github.com/diwise/context-broker/pkg/datamodels/fiware"
 	"github.com/diwise/context-broker/pkg/ngsild"
 	"github.com/diwise/context-broker/pkg/ngsild/errors"
+	ngsierrors "github.com/diwise/context-broker/pkg/ngsild/errors"
 	ngsitypes "github.com/diwise/context-broker/pkg/ngsild/types"
 	"github.com/diwise/context-broker/pkg/ngsild/types/entities"
 	. "github.com/diwise/context-broker/pkg/ngsild/types/entities/decorators"
@@ -244,6 +246,77 @@ func TestUpdateEntityAttributesWithPropertyMetadata(t *testing.T) {
 	resp, _ := testRequest(is, ts, http.MethodPatch, jsonLDContent, "/ngsi-ld/v1/entities/idtobepatched/attrs/", bytes.NewBuffer(body))
 
 	is.Equal(resp.StatusCode, http.StatusNoContent) // should return 204 No Content
+}
+
+func TestUpdateEntityAttribute(t *testing.T) {
+	is, ts, app := setupTest(t)
+	defer ts.Close()
+
+	const path, attribute = "/ngsi-ld/v1/entities/urn:ngsi-ld:Device:1/attrs/temperature", `{"@context":["https://example.org/c.jsonld"],"type":"Property","value":7}`
+
+	app.UpdateEntityAttributeFunc = func(ctx context.Context, tenant, entityID, attributeName string, fragment ngsitypes.EntityFragment, h map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+		body, err := json.Marshal(fragment)
+		is.NoErr(err)
+		is.Equal(entityID, "urn:ngsi-ld:Device:1")
+		is.Equal(attributeName, "temperature")
+		is.Equal(string(body), `{"@context":["https://example.org/c.jsonld"],"temperature":{"type":"Property","value":7}}`)
+		return &ngsild.UpdateEntityAttributesResult{}, nil
+	}
+
+	resp, _ := testRequest(is, ts, http.MethodPatch, jsonLDContent, path, strings.NewReader(attribute))
+	is.Equal(resp.StatusCode, http.StatusNoContent)
+
+	for _, body := range []string{"{", `"text"`, `{"type":"Property","value":7}`} {
+		resp, _ = testRequest(is, ts, http.MethodPatch, jsonLDContent, path, strings.NewReader(body))
+		is.Equal(resp.StatusCode, http.StatusBadRequest) // the payload can not be decoded
+	}
+
+	app.UpdateEntityAttributeFunc = func(context.Context, string, string, string, ngsitypes.EntityFragment, map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+		return nil, ngsierrors.NewNotFoundError("no such attribute")
+	}
+
+	resp, _ = testRequest(is, ts, http.MethodPatch, jsonLDContent, path, strings.NewReader(attribute))
+	is.Equal(resp.StatusCode, http.StatusNotFound)
+}
+
+func TestAppendEntityAttributes(t *testing.T) {
+	is, ts, app := setupTest(t)
+	defer ts.Close()
+
+	const path, attributes = "/ngsi-ld/v1/entities/urn:ngsi-ld:Device:1/attrs", `{"@context":["https://example.org/c.jsonld"],"temperature":{"type":"Property","value":7}}`
+
+	app.AppendEntityAttributesFunc = func(ctx context.Context, tenant, entityID string, fragment ngsitypes.EntityFragment, overwrite bool, h map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+		body, err := json.Marshal(fragment)
+		is.NoErr(err)
+		is.Equal(entityID, "urn:ngsi-ld:Device:1")
+		is.Equal(string(body), attributes)
+		return &ngsild.UpdateEntityAttributesResult{}, nil
+	}
+
+	for _, suffix := range []string{"", "/"} {
+		resp, _ := testRequest(is, ts, http.MethodPost, jsonLDContent, path+suffix, strings.NewReader(attributes))
+		is.Equal(resp.StatusCode, http.StatusNoContent)
+	}
+	is.Equal(len(app.AppendEntityAttributesCalls()), 2)
+
+	resp, _ := testRequest(is, ts, http.MethodPost, jsonLDContent, path+"?options=noOverwrite", strings.NewReader(attributes))
+	is.Equal(resp.StatusCode, http.StatusNoContent)
+
+	resp, _ = testRequest(is, ts, http.MethodPost, jsonLDContent, path+"?options=unknown", strings.NewReader(attributes))
+	is.Equal(resp.StatusCode, http.StatusBadRequest)
+
+	calls := app.AppendEntityAttributesCalls()
+	is.Equal(len(calls), 3)
+	is.True(calls[0].Overwrite)
+	is.True(!calls[2].Overwrite)
+
+	app.AppendEntityAttributesFunc = func(context.Context, string, string, ngsitypes.EntityFragment, bool, map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+		return ngsild.NewUpdateEntityAttributesResult([]byte(`{"updated":[],"notUpdated":[{"title":"Bad Input","attributes":["temperature"]}]}`))
+	}
+
+	resp, body := testRequest(is, ts, http.MethodPost, jsonLDContent, path, strings.NewReader(attributes))
+	is.Equal(resp.StatusCode, http.StatusMultiStatus)
+	is.Equal(body, `{"updated":[],"notUpdated":[{"attributeName":"temperature","reason":"Bad Input"}]}`)
 }
 
 func TestRequestDefaultContext(t *testing.T) {

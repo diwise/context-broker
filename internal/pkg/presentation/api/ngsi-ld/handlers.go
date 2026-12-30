@@ -52,6 +52,15 @@ func RegisterHandlers(ctx context.Context, r chi.Router, policies io.Reader, app
 				NewUpdateEntityAttributesHandler(app, authenticator, log),
 			)
 
+			r.Patch(
+				"/entities/{entityId}/attrs/{attrId}",
+				NewUpdateEntityAttributeHandler(app, authenticator, log),
+			)
+
+			for _, pattern := range []string{"/entities/{entityId}/attrs", "/entities/{entityId}/attrs/"} {
+				r.Post(pattern, NewAppendEntityAttributesHandler(app, authenticator, log))
+			}
+
 			r.Post(
 				"/entities",
 				NewCreateEntityHandler(

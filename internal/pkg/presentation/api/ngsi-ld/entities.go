@@ -119,7 +119,7 @@ func NewQueryEntitiesHandler(
 		ctx := r.Context()
 		tenant := GetTenantFromContext(ctx)
 
-		propagatedHeaders := extractHeaders(r, "Accept", "Link")
+		propagatedHeaders := headersForReading(r)
 
 		ctx, span := tracer.Start(ctx, "query-entities",
 			trace.WithAttributes(attribute.String(TraceAttributeNGSILDTenant, tenant)),
@@ -177,10 +177,7 @@ func NewQueryEntitiesHandler(
 			return
 		}
 
-		contentType := r.Header.Get("Accept")
-		if contentType == "" {
-			contentType = "application/ld+json"
-		}
+		contentType := responseContentType(r, contentTypeJSONLD, contentTypeGeoJSON, contentTypeJSON)
 
 		var entityConverter func(ngsitypes.Entity) ngsitypes.Entity
 
@@ -188,7 +185,7 @@ func NewQueryEntitiesHandler(
 		var entityCollection []ngsitypes.Entity
 		var entityKeyValues []ngsitypes.EntityKeyValueMapper
 
-		if contentType == "application/geo+json" {
+		if contentType == contentTypeGeoJSON {
 			geoJsonCollection = geojson.NewFeatureCollection()
 			entityConverter = func(e ngsitypes.Entity) ngsitypes.Entity {
 				gje, err := geojson.ConvertEntity(e)
@@ -227,6 +224,10 @@ func NewQueryEntitiesHandler(
 			responseBody, err = json.Marshal(entityCollection)
 		} else {
 			responseBody, err = json.Marshal(entityKeyValues)
+		}
+
+		if err == nil {
+			responseBody, err = formatResponse(w, contentType, responseBody)
 		}
 
 		if err != nil {
@@ -280,7 +281,7 @@ func NewRetrieveEntityHandler(
 		tenant := GetTenantFromContext(ctx)
 		entityID, _ := url.QueryUnescape(chi.URLParam(r, "entityId"))
 
-		propagatedHeaders := extractHeaders(r, "Accept", "Link")
+		propagatedHeaders := headersForReading(r)
 
 		ctx, span := tracer.Start(ctx, "retrieve-entity",
 			trace.WithAttributes(
@@ -336,14 +337,11 @@ func NewRetrieveEntityHandler(
 			return
 		}
 
-		responseContentType := r.Header.Get("Accept")
-		if responseContentType == "" {
-			responseContentType = "application/ld+json"
-		}
+		contentType := responseContentType(r, contentTypeJSONLD, contentTypeGeoJSON, contentTypeJSON)
 
 		var responseBody []byte
 
-		if responseContentType == "application/geo+json" {
+		if contentType == contentTypeGeoJSON {
 			var gjf *geojson.GeoJSONFeature
 			gjf, err = geojson.ConvertEntity(entity)
 			if err == nil {
@@ -355,13 +353,17 @@ func NewRetrieveEntityHandler(
 			responseBody, err = json.Marshal(entity.KeyValues())
 		}
 
+		if err == nil {
+			responseBody, err = formatResponse(w, contentType, responseBody)
+		}
+
 		if err != nil {
 			log.Error("failed to convert or marshal response entity", "err", err.Error())
 			mapCIMToNGSILDError(w, err, traceID)
 			return
 		}
 
-		w.Header().Add("Content-Type", responseContentType)
+		w.Header().Add("Content-Type", contentType)
 		w.Write(responseBody)
 	})
 }
@@ -480,12 +482,166 @@ func NewUpdateEntityAttributesHandler(
 
 		log.Info("entity attributes updated")
 
-		if !updateResult.IsMultiStatus() {
-			w.WriteHeader(http.StatusNoContent)
-		} else {
-			w.WriteHeader(http.StatusMultiStatus)
-			w.Write(updateResult.Bytes())
+		writeUpdateResult(w, updateResult)
+	})
+}
+
+func writeUpdateResult(w http.ResponseWriter, result *ngsild.UpdateEntityAttributesResult) {
+	if !result.IsMultiStatus() {
+		w.WriteHeader(http.StatusNoContent)
+	} else {
+		w.WriteHeader(http.StatusMultiStatus)
+		w.Write(result.Bytes())
+	}
+}
+
+// NewUpdateEntityAttributeHandler handles PATCH requests for a single NGSI entity attribute
+func NewUpdateEntityAttributeHandler(
+	contextInformationManager cim.EntityAttributeUpdater,
+	authenticator auth.Enticator,
+	logger *slog.Logger) http.HandlerFunc {
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var err error
+
+		ctx := r.Context()
+		tenant := GetTenantFromContext(ctx)
+		entityID, _ := url.QueryUnescape(chi.URLParam(r, "entityId"))
+		attributeName, _ := url.PathUnescape(chi.URLParam(r, "attrId"))
+
+		propagatedHeaders := extractHeaders(r, "Content-Type", "Link")
+
+		ctx, span := tracer.Start(ctx, "update-entity-attribute",
+			trace.WithAttributes(
+				attribute.String(TraceAttributeNGSILDTenant, tenant),
+				attribute.String(TraceAttributeEntityID, entityID),
+			),
+		)
+		defer func() { tracing.RecordAnyErrorAndEndSpan(err, span) }()
+
+		traceID, ctx, log := o11y.AddTraceIDToLoggerAndStoreInContext(
+			span,
+			logger.With(slog.String("entityID", entityID), slog.String("tenant", tenant)),
+			ctx)
+
+		err = authenticator.CheckAccess(ctx, r, tenant, []string{})
+		if err != nil {
+			log.Warn("access not granted", "err", err.Error())
+			messageToSendToNonAuthenticatedClients := "not found"
+			ngsierrors.ReportNotFoundError(w, messageToSendToNonAuthenticatedClients, traceID)
+			return
 		}
+
+		var fragment ngsitypes.EntityFragment
+		body, _ := io.ReadAll(r.Body)
+		fragment, err = newFragmentFromAttribute(attributeName, body)
+
+		if err != nil {
+			ngsierrors.ReportNewInvalidRequest(w, fmt.Sprintf("unable to decode request payload: %s", err.Error()), traceID)
+			return
+		}
+
+		updateResult, err := contextInformationManager.UpdateEntityAttribute(ctx, tenant, entityID, attributeName, fragment, propagatedHeaders)
+
+		if err != nil {
+			log.Error("failed to update entity attribute", "err", err.Error())
+			mapCIMToNGSILDError(w, err, traceID)
+			return
+		}
+
+		log.Info("entity attribute updated")
+
+		writeUpdateResult(w, updateResult)
+	})
+}
+
+// newFragmentFromAttribute creates a fragment from the JSON of a single attribute
+func newFragmentFromAttribute(attributeName string, body []byte) (ngsitypes.EntityFragment, error) {
+	contents := map[string]json.RawMessage{}
+	err := json.Unmarshal(body, &contents)
+	if err != nil {
+		return nil, err
+	}
+
+	context := contents["@context"]
+	delete(contents, "@context")
+
+	attribute, err := json.Marshal(contents)
+	if err != nil {
+		return nil, err
+	}
+
+	body, err = json.Marshal(map[string]json.RawMessage{attributeName: attribute, "@context": context})
+	if err != nil {
+		return nil, err
+	}
+
+	return entities.NewFragmentFromJSON(body)
+}
+
+// NewAppendEntityAttributesHandler handles POST requests for NGSI entity attributes
+func NewAppendEntityAttributesHandler(
+	contextInformationManager cim.EntityAttributesAppender,
+	authenticator auth.Enticator,
+	logger *slog.Logger) http.HandlerFunc {
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var err error
+
+		ctx := r.Context()
+		tenant := GetTenantFromContext(ctx)
+		entityID, _ := url.QueryUnescape(chi.URLParam(r, "entityId"))
+
+		propagatedHeaders := extractHeaders(r, "Content-Type", "Link")
+
+		ctx, span := tracer.Start(ctx, "append-entity-attributes",
+			trace.WithAttributes(
+				attribute.String(TraceAttributeNGSILDTenant, tenant),
+				attribute.String(TraceAttributeEntityID, entityID),
+			),
+		)
+		defer func() { tracing.RecordAnyErrorAndEndSpan(err, span) }()
+
+		traceID, ctx, log := o11y.AddTraceIDToLoggerAndStoreInContext(
+			span,
+			logger.With(slog.String("entityID", entityID), slog.String("tenant", tenant)),
+			ctx)
+
+		err = authenticator.CheckAccess(ctx, r, tenant, []string{})
+		if err != nil {
+			log.Warn("access not granted", "err", err.Error())
+			messageToSendToNonAuthenticatedClients := "not found"
+			ngsierrors.ReportNotFoundError(w, messageToSendToNonAuthenticatedClients, traceID)
+			return
+		}
+
+		options := r.URL.Query().Get("options")
+		if options != "" && options != "noOverwrite" {
+			err = errors.New("only the option noOverwrite is supported when appending attributes")
+			ngsierrors.ReportNewBadRequestData(w, err.Error(), traceID)
+			return
+		}
+
+		var fragment ngsitypes.EntityFragment
+		body, _ := io.ReadAll(r.Body)
+		fragment, err = entities.NewFragmentFromJSON(body)
+
+		if err != nil {
+			ngsierrors.ReportNewInvalidRequest(w, fmt.Sprintf("unable to decode request payload: %s", err.Error()), traceID)
+			return
+		}
+
+		updateResult, err := contextInformationManager.AppendEntityAttributes(ctx, tenant, entityID, fragment, options != "noOverwrite", propagatedHeaders)
+
+		if err != nil {
+			log.Error("failed to append entity attributes", "err", err.Error())
+			mapCIMToNGSILDError(w, err, traceID)
+			return
+		}
+
+		log.Info("entity attributes appended")
+
+		writeUpdateResult(w, updateResult)
 	})
 }
 

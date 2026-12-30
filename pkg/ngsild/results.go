@@ -100,12 +100,50 @@ func (uear *UpdateEntityAttributesResult) IsMultiStatus() bool {
 
 func NewUpdateEntityAttributesResult(body []byte) (*UpdateEntityAttributesResult, error) {
 	uear := &UpdateEntityAttributesResult{}
-	if len(body) > 0 {
-		err := json.Unmarshal(body, uear)
-		if err != nil {
-			return nil, err
+	if len(body) == 0 {
+		return uear, nil
+	}
+
+	contents := struct {
+		Updated    []string `json:"updated"`
+		NotUpdated []struct {
+			AttributeName string `json:"attributeName"`
+			Reason        string `json:"reason"`
+
+			// Orion-LD groups the attributes by reason instead
+			Attributes []string `json:"attributes"`
+			Title      string   `json:"title"`
+			Detail     string   `json:"detail"`
+		} `json:"notUpdated"`
+	}{}
+
+	err := json.Unmarshal(body, &contents)
+	if err != nil {
+		return nil, err
+	}
+
+	uear.Updated = contents.Updated
+
+	for _, nu := range contents.NotUpdated {
+		names, reason := nu.Attributes, nu.Reason
+		if len(names) == 0 {
+			names = []string{nu.AttributeName}
+		}
+		if reason == "" {
+			reason = nu.Title
+			if nu.Detail != "" {
+				reason += ": " + nu.Detail
+			}
+		}
+
+		for _, name := range names {
+			uear.NotUpdated = append(uear.NotUpdated, struct {
+				AttributeName string `json:"attributeName"`
+				Reason        string `json:"reason"`
+			}{name, reason})
 		}
 	}
+
 	return uear, nil
 }
 

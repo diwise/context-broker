@@ -20,6 +20,9 @@ var _ ContextInformationManager = &ContextInformationManagerMock{}
 //
 //		// make and configure a mocked ContextInformationManager
 //		mockedContextInformationManager := &ContextInformationManagerMock{
+//			AppendEntityAttributesFunc: func(ctx context.Context, tenant string, entityID string, fragment types.EntityFragment, overwrite bool, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+//				panic("mock out the AppendEntityAttributes method")
+//			},
 //			CreateEntityFunc: func(ctx context.Context, tenant string, entity types.Entity, headers map[string][]string) (*ngsild.CreateEntityResult, error) {
 //				panic("mock out the CreateEntity method")
 //			},
@@ -50,6 +53,9 @@ var _ ContextInformationManager = &ContextInformationManagerMock{}
 //			StopFunc: func() error {
 //				panic("mock out the Stop method")
 //			},
+//			UpdateEntityAttributeFunc: func(ctx context.Context, tenant string, entityID string, attributeName string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+//				panic("mock out the UpdateEntityAttribute method")
+//			},
 //			UpdateEntityAttributesFunc: func(ctx context.Context, tenant string, entityID string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
 //				panic("mock out the UpdateEntityAttributes method")
 //			},
@@ -60,6 +66,9 @@ var _ ContextInformationManager = &ContextInformationManagerMock{}
 //
 //	}
 type ContextInformationManagerMock struct {
+	// AppendEntityAttributesFunc mocks the AppendEntityAttributes method.
+	AppendEntityAttributesFunc func(ctx context.Context, tenant string, entityID string, fragment types.EntityFragment, overwrite bool, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
+
 	// CreateEntityFunc mocks the CreateEntity method.
 	CreateEntityFunc func(ctx context.Context, tenant string, entity types.Entity, headers map[string][]string) (*ngsild.CreateEntityResult, error)
 
@@ -90,11 +99,29 @@ type ContextInformationManagerMock struct {
 	// StopFunc mocks the Stop method.
 	StopFunc func() error
 
+	// UpdateEntityAttributeFunc mocks the UpdateEntityAttribute method.
+	UpdateEntityAttributeFunc func(ctx context.Context, tenant string, entityID string, attributeName string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
+
 	// UpdateEntityAttributesFunc mocks the UpdateEntityAttributes method.
 	UpdateEntityAttributesFunc func(ctx context.Context, tenant string, entityID string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
+		// AppendEntityAttributes holds details about calls to the AppendEntityAttributes method.
+		AppendEntityAttributes []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Tenant is the tenant argument value.
+			Tenant string
+			// EntityID is the entityID argument value.
+			EntityID string
+			// Fragment is the fragment argument value.
+			Fragment types.EntityFragment
+			// Overwrite is the overwrite argument value.
+			Overwrite bool
+			// Headers is the headers argument value.
+			Headers map[string][]string
+		}
 		// CreateEntity holds details about calls to the CreateEntity method.
 		CreateEntity []struct {
 			// Ctx is the ctx argument value.
@@ -197,6 +224,21 @@ type ContextInformationManagerMock struct {
 		// Stop holds details about calls to the Stop method.
 		Stop []struct {
 		}
+		// UpdateEntityAttribute holds details about calls to the UpdateEntityAttribute method.
+		UpdateEntityAttribute []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Tenant is the tenant argument value.
+			Tenant string
+			// EntityID is the entityID argument value.
+			EntityID string
+			// AttributeName is the attributeName argument value.
+			AttributeName string
+			// Fragment is the fragment argument value.
+			Fragment types.EntityFragment
+			// Headers is the headers argument value.
+			Headers map[string][]string
+		}
 		// UpdateEntityAttributes holds details about calls to the UpdateEntityAttributes method.
 		UpdateEntityAttributes []struct {
 			// Ctx is the ctx argument value.
@@ -211,6 +253,7 @@ type ContextInformationManagerMock struct {
 			Headers map[string][]string
 		}
 	}
+	lockAppendEntityAttributes            sync.RWMutex
 	lockCreateEntity                      sync.RWMutex
 	lockDeleteEntity                      sync.RWMutex
 	lockMergeEntity                       sync.RWMutex
@@ -221,7 +264,60 @@ type ContextInformationManagerMock struct {
 	lockRetrieveTypes                     sync.RWMutex
 	lockStart                             sync.RWMutex
 	lockStop                              sync.RWMutex
+	lockUpdateEntityAttribute             sync.RWMutex
 	lockUpdateEntityAttributes            sync.RWMutex
+}
+
+// AppendEntityAttributes calls AppendEntityAttributesFunc.
+func (mock *ContextInformationManagerMock) AppendEntityAttributes(ctx context.Context, tenant string, entityID string, fragment types.EntityFragment, overwrite bool, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+	if mock.AppendEntityAttributesFunc == nil {
+		panic("ContextInformationManagerMock.AppendEntityAttributesFunc: method is nil but ContextInformationManager.AppendEntityAttributes was just called")
+	}
+	callInfo := struct {
+		Ctx       context.Context
+		Tenant    string
+		EntityID  string
+		Fragment  types.EntityFragment
+		Overwrite bool
+		Headers   map[string][]string
+	}{
+		Ctx:       ctx,
+		Tenant:    tenant,
+		EntityID:  entityID,
+		Fragment:  fragment,
+		Overwrite: overwrite,
+		Headers:   headers,
+	}
+	mock.lockAppendEntityAttributes.Lock()
+	mock.calls.AppendEntityAttributes = append(mock.calls.AppendEntityAttributes, callInfo)
+	mock.lockAppendEntityAttributes.Unlock()
+	return mock.AppendEntityAttributesFunc(ctx, tenant, entityID, fragment, overwrite, headers)
+}
+
+// AppendEntityAttributesCalls gets all the calls that were made to AppendEntityAttributes.
+// Check the length with:
+//
+//	len(mockedContextInformationManager.AppendEntityAttributesCalls())
+func (mock *ContextInformationManagerMock) AppendEntityAttributesCalls() []struct {
+	Ctx       context.Context
+	Tenant    string
+	EntityID  string
+	Fragment  types.EntityFragment
+	Overwrite bool
+	Headers   map[string][]string
+} {
+	var calls []struct {
+		Ctx       context.Context
+		Tenant    string
+		EntityID  string
+		Fragment  types.EntityFragment
+		Overwrite bool
+		Headers   map[string][]string
+	}
+	mock.lockAppendEntityAttributes.RLock()
+	calls = mock.calls.AppendEntityAttributes
+	mock.lockAppendEntityAttributes.RUnlock()
+	return calls
 }
 
 // CreateEntity calls CreateEntityFunc.
@@ -643,6 +739,58 @@ func (mock *ContextInformationManagerMock) StopCalls() []struct {
 	mock.lockStop.RLock()
 	calls = mock.calls.Stop
 	mock.lockStop.RUnlock()
+	return calls
+}
+
+// UpdateEntityAttribute calls UpdateEntityAttributeFunc.
+func (mock *ContextInformationManagerMock) UpdateEntityAttribute(ctx context.Context, tenant string, entityID string, attributeName string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+	if mock.UpdateEntityAttributeFunc == nil {
+		panic("ContextInformationManagerMock.UpdateEntityAttributeFunc: method is nil but ContextInformationManager.UpdateEntityAttribute was just called")
+	}
+	callInfo := struct {
+		Ctx           context.Context
+		Tenant        string
+		EntityID      string
+		AttributeName string
+		Fragment      types.EntityFragment
+		Headers       map[string][]string
+	}{
+		Ctx:           ctx,
+		Tenant:        tenant,
+		EntityID:      entityID,
+		AttributeName: attributeName,
+		Fragment:      fragment,
+		Headers:       headers,
+	}
+	mock.lockUpdateEntityAttribute.Lock()
+	mock.calls.UpdateEntityAttribute = append(mock.calls.UpdateEntityAttribute, callInfo)
+	mock.lockUpdateEntityAttribute.Unlock()
+	return mock.UpdateEntityAttributeFunc(ctx, tenant, entityID, attributeName, fragment, headers)
+}
+
+// UpdateEntityAttributeCalls gets all the calls that were made to UpdateEntityAttribute.
+// Check the length with:
+//
+//	len(mockedContextInformationManager.UpdateEntityAttributeCalls())
+func (mock *ContextInformationManagerMock) UpdateEntityAttributeCalls() []struct {
+	Ctx           context.Context
+	Tenant        string
+	EntityID      string
+	AttributeName string
+	Fragment      types.EntityFragment
+	Headers       map[string][]string
+} {
+	var calls []struct {
+		Ctx           context.Context
+		Tenant        string
+		EntityID      string
+		AttributeName string
+		Fragment      types.EntityFragment
+		Headers       map[string][]string
+	}
+	mock.lockUpdateEntityAttribute.RLock()
+	calls = mock.calls.UpdateEntityAttribute
+	mock.lockUpdateEntityAttribute.RUnlock()
 	return calls
 }
 

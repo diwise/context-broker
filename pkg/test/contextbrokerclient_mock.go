@@ -22,6 +22,9 @@ var _ ContextBrokerClient = &ContextBrokerClientMock{}
 //
 //		// make and configure a mocked ContextBrokerClient
 //		mockedContextBrokerClient := &ContextBrokerClientMock{
+//			AppendEntityAttributesFunc: func(ctx context.Context, entityID string, fragment types.EntityFragment, overwrite bool, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+//				panic("mock out the AppendEntityAttributes method")
+//			},
 //			CreateEntityFunc: func(ctx context.Context, entity types.Entity, headers map[string][]string) (*ngsild.CreateEntityResult, error) {
 //				panic("mock out the CreateEntity method")
 //			},
@@ -43,6 +46,9 @@ var _ ContextBrokerClient = &ContextBrokerClientMock{}
 //			RetrieveTemporalEvolutionOfEntityFunc: func(ctx context.Context, entityID string, headers map[string][]string, parameters ...RequestDecoratorFunc) (*ngsild.RetrieveTemporalEvolutionOfEntityResult, error) {
 //				panic("mock out the RetrieveTemporalEvolutionOfEntity method")
 //			},
+//			UpdateEntityAttributeFunc: func(ctx context.Context, entityID string, attributeName string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+//				panic("mock out the UpdateEntityAttribute method")
+//			},
 //			UpdateEntityAttributesFunc: func(ctx context.Context, entityID string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
 //				panic("mock out the UpdateEntityAttributes method")
 //			},
@@ -53,6 +59,9 @@ var _ ContextBrokerClient = &ContextBrokerClientMock{}
 //
 //	}
 type ContextBrokerClientMock struct {
+	// AppendEntityAttributesFunc mocks the AppendEntityAttributes method.
+	AppendEntityAttributesFunc func(ctx context.Context, entityID string, fragment types.EntityFragment, overwrite bool, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
+
 	// CreateEntityFunc mocks the CreateEntity method.
 	CreateEntityFunc func(ctx context.Context, entity types.Entity, headers map[string][]string) (*ngsild.CreateEntityResult, error)
 
@@ -74,11 +83,27 @@ type ContextBrokerClientMock struct {
 	// RetrieveTemporalEvolutionOfEntityFunc mocks the RetrieveTemporalEvolutionOfEntity method.
 	RetrieveTemporalEvolutionOfEntityFunc func(ctx context.Context, entityID string, headers map[string][]string, parameters ...RequestDecoratorFunc) (*ngsild.RetrieveTemporalEvolutionOfEntityResult, error)
 
+	// UpdateEntityAttributeFunc mocks the UpdateEntityAttribute method.
+	UpdateEntityAttributeFunc func(ctx context.Context, entityID string, attributeName string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
+
 	// UpdateEntityAttributesFunc mocks the UpdateEntityAttributes method.
 	UpdateEntityAttributesFunc func(ctx context.Context, entityID string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error)
 
 	// calls tracks calls to the methods.
 	calls struct {
+		// AppendEntityAttributes holds details about calls to the AppendEntityAttributes method.
+		AppendEntityAttributes []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// EntityID is the entityID argument value.
+			EntityID string
+			// Fragment is the fragment argument value.
+			Fragment types.EntityFragment
+			// Overwrite is the overwrite argument value.
+			Overwrite bool
+			// Headers is the headers argument value.
+			Headers map[string][]string
+		}
 		// CreateEntity holds details about calls to the CreateEntity method.
 		CreateEntity []struct {
 			// Ctx is the ctx argument value.
@@ -148,6 +173,19 @@ type ContextBrokerClientMock struct {
 			// Parameters is the parameters argument value.
 			Parameters []RequestDecoratorFunc
 		}
+		// UpdateEntityAttribute holds details about calls to the UpdateEntityAttribute method.
+		UpdateEntityAttribute []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// EntityID is the entityID argument value.
+			EntityID string
+			// AttributeName is the attributeName argument value.
+			AttributeName string
+			// Fragment is the fragment argument value.
+			Fragment types.EntityFragment
+			// Headers is the headers argument value.
+			Headers map[string][]string
+		}
 		// UpdateEntityAttributes holds details about calls to the UpdateEntityAttributes method.
 		UpdateEntityAttributes []struct {
 			// Ctx is the ctx argument value.
@@ -160,6 +198,7 @@ type ContextBrokerClientMock struct {
 			Headers map[string][]string
 		}
 	}
+	lockAppendEntityAttributes            sync.RWMutex
 	lockCreateEntity                      sync.RWMutex
 	lockDeleteEntity                      sync.RWMutex
 	lockMergeEntity                       sync.RWMutex
@@ -167,7 +206,56 @@ type ContextBrokerClientMock struct {
 	lockQueryTemporalEvolutionOfEntities  sync.RWMutex
 	lockRetrieveEntity                    sync.RWMutex
 	lockRetrieveTemporalEvolutionOfEntity sync.RWMutex
+	lockUpdateEntityAttribute             sync.RWMutex
 	lockUpdateEntityAttributes            sync.RWMutex
+}
+
+// AppendEntityAttributes calls AppendEntityAttributesFunc.
+func (mock *ContextBrokerClientMock) AppendEntityAttributes(ctx context.Context, entityID string, fragment types.EntityFragment, overwrite bool, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+	if mock.AppendEntityAttributesFunc == nil {
+		panic("ContextBrokerClientMock.AppendEntityAttributesFunc: method is nil but ContextBrokerClient.AppendEntityAttributes was just called")
+	}
+	callInfo := struct {
+		Ctx       context.Context
+		EntityID  string
+		Fragment  types.EntityFragment
+		Overwrite bool
+		Headers   map[string][]string
+	}{
+		Ctx:       ctx,
+		EntityID:  entityID,
+		Fragment:  fragment,
+		Overwrite: overwrite,
+		Headers:   headers,
+	}
+	mock.lockAppendEntityAttributes.Lock()
+	mock.calls.AppendEntityAttributes = append(mock.calls.AppendEntityAttributes, callInfo)
+	mock.lockAppendEntityAttributes.Unlock()
+	return mock.AppendEntityAttributesFunc(ctx, entityID, fragment, overwrite, headers)
+}
+
+// AppendEntityAttributesCalls gets all the calls that were made to AppendEntityAttributes.
+// Check the length with:
+//
+//	len(mockedContextBrokerClient.AppendEntityAttributesCalls())
+func (mock *ContextBrokerClientMock) AppendEntityAttributesCalls() []struct {
+	Ctx       context.Context
+	EntityID  string
+	Fragment  types.EntityFragment
+	Overwrite bool
+	Headers   map[string][]string
+} {
+	var calls []struct {
+		Ctx       context.Context
+		EntityID  string
+		Fragment  types.EntityFragment
+		Overwrite bool
+		Headers   map[string][]string
+	}
+	mock.lockAppendEntityAttributes.RLock()
+	calls = mock.calls.AppendEntityAttributes
+	mock.lockAppendEntityAttributes.RUnlock()
+	return calls
 }
 
 // CreateEntity calls CreateEntityFunc.
@@ -459,6 +547,54 @@ func (mock *ContextBrokerClientMock) RetrieveTemporalEvolutionOfEntityCalls() []
 	mock.lockRetrieveTemporalEvolutionOfEntity.RLock()
 	calls = mock.calls.RetrieveTemporalEvolutionOfEntity
 	mock.lockRetrieveTemporalEvolutionOfEntity.RUnlock()
+	return calls
+}
+
+// UpdateEntityAttribute calls UpdateEntityAttributeFunc.
+func (mock *ContextBrokerClientMock) UpdateEntityAttribute(ctx context.Context, entityID string, attributeName string, fragment types.EntityFragment, headers map[string][]string) (*ngsild.UpdateEntityAttributesResult, error) {
+	if mock.UpdateEntityAttributeFunc == nil {
+		panic("ContextBrokerClientMock.UpdateEntityAttributeFunc: method is nil but ContextBrokerClient.UpdateEntityAttribute was just called")
+	}
+	callInfo := struct {
+		Ctx           context.Context
+		EntityID      string
+		AttributeName string
+		Fragment      types.EntityFragment
+		Headers       map[string][]string
+	}{
+		Ctx:           ctx,
+		EntityID:      entityID,
+		AttributeName: attributeName,
+		Fragment:      fragment,
+		Headers:       headers,
+	}
+	mock.lockUpdateEntityAttribute.Lock()
+	mock.calls.UpdateEntityAttribute = append(mock.calls.UpdateEntityAttribute, callInfo)
+	mock.lockUpdateEntityAttribute.Unlock()
+	return mock.UpdateEntityAttributeFunc(ctx, entityID, attributeName, fragment, headers)
+}
+
+// UpdateEntityAttributeCalls gets all the calls that were made to UpdateEntityAttribute.
+// Check the length with:
+//
+//	len(mockedContextBrokerClient.UpdateEntityAttributeCalls())
+func (mock *ContextBrokerClientMock) UpdateEntityAttributeCalls() []struct {
+	Ctx           context.Context
+	EntityID      string
+	AttributeName string
+	Fragment      types.EntityFragment
+	Headers       map[string][]string
+} {
+	var calls []struct {
+		Ctx           context.Context
+		EntityID      string
+		AttributeName string
+		Fragment      types.EntityFragment
+		Headers       map[string][]string
+	}
+	mock.lockUpdateEntityAttribute.RLock()
+	calls = mock.calls.UpdateEntityAttribute
+	mock.lockUpdateEntityAttribute.RUnlock()
 	return calls
 }
 
