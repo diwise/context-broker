@@ -293,10 +293,7 @@
       "@id": "geojson:bbox"
     },
     "beachType": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/beachType",
-    "belongsTo": {
-      "@id": "https://uri.fiware.org/ns/data-models#belongsTo",
-      "@type": "@id"
-    },
+    "belongsTo": "https://uri.fiware.org/ns/data-models#belongsTo",
     "bicycle": "https://uri.fiware.org/ns/data-models#bicycle",
     "bikeParking": "https://uri.fiware.org/ns/data-models#bikeParking",
     "bimonthly": "https://uri.fiware.org/ns/data-models#bimonthly",
@@ -345,10 +342,7 @@
     "calculationMethod": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/calculationMethod",
     "calculationPeriod": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/calculationPeriod",
     "calmWaters": "https://uri.fiware.org/ns/data-models#calmWaters",
-    "calvedBy": {
-      "@id": "https://uri.fiware.org/ns/data-models#calvedBy",
-      "@type": "@id"
-    },
+    "calvedBy": "https://uri.fiware.org/ns/data-models#calvedBy",
     "campground": "https://uri.fiware.org/ns/data-models#campground",
     "cancelled": "https://uri.fiware.org/ns/data-models#cancelled",
     "capacity": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/capacity",
@@ -554,10 +548,7 @@
     "emitterCoefficient": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/emitterCoefficient",
     "employeePermit": "https://uri.fiware.org/ns/data-models#employeePermit",
     "empty": "https://uri.fiware.org/ns/data-models#empty",
-    "end": {
-      "@id": "https://uri.etsi.org/ngsi-ld/end",
-      "@type": "DateTime"
-    },
+    "end": "https://uri.etsi.org/ngsi-ld/end",
     "endDate": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/endDate",
     "endKilometer": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/endKilometer",
     "endPoint": "https://uri.fiware.org/ns/data-models#endPoint",
@@ -592,10 +583,7 @@
     "exactTimes": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/exactTimes",
     "exceptionType": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/exceptionType",
     "exhibitonCentre": "https://uri.fiware.org/ns/data-models#exhibitonCentre",
-    "expires": {
-      "@id": "https://uri.etsi.org/ngsi-ld/expires",
-      "@type": "DateTime"
-    },
+    "expires": "https://uri.etsi.org/ngsi-ld/expires",
     "extCategory": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/extCategory",
     "externalSecurity": "https://uri.fiware.org/ns/data-models#externalSecurity",
     "extraSpotNumber": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/extraSpotNumber",
@@ -613,10 +601,7 @@
     "feature": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/feature",
     "featuredArtist": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/featuredArtist",
     "features": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/features",
-    "fedWith": {
-      "@id": "https://uri.fiware.org/ns/data-models#fedWith",
-      "@type": "@id"
-    },
+    "fedWith": "https://uri.fiware.org/ns/data-models#fedWith",
     "feeCharged": "https://uri.fiware.org/ns/data-models#feeCharged",
     "feelLikesTemperature": "https://uri.fiware.org/ns/data-models#feelLikesTemperature",
     "female": "https://uri.fiware.org/ns/data-models#female",
@@ -720,49 +705,31 @@
     "harvestCommodity": "https://uri.fiware.org/ns/data-models#harvestCommodity",
     "harvestingInterval": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/harvestingInterval",
     "hasAccessPoint": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasAccessPoint",
-    "hasAgriCrop": {
-      "@id": "https://uri.fiware.org/ns/data-models#hasAgriCrop",
-      "@type": "@id"
-    },
+    "hasAgriCrop": "https://uri.fiware.org/ns/data-models#hasAgriCrop",
     "hasAgriFertiliser": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasAgriFertiliser",
     "hasAgriParcel": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasAgriParcel",
     "hasAgriParcelChildren": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasAgriParcelChildren",
-    "hasAgriParcelParent": {
-      "@id": "https://uri.fiware.org/ns/data-models#hasAgriParcelParent",
-      "@type": "@id"
-    },
+    "hasAgriParcelParent": "https://uri.fiware.org/ns/data-models#hasAgriParcelParent",
     "hasAgriPest": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasAgriPest",
     "hasAgriProductType": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasAgriProductType",
     "hasAgriProductTypeChildren": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasAgriProductTypeChildren",
-    "hasAgriProductTypeParent": {
-      "@id": "https://uri.fiware.org/ns/data-models#hasAgriProductTypeParent",
-      "@type": "@id"
-    },
+    "hasAgriProductTypeParent": "https://uri.fiware.org/ns/data-models#hasAgriProductTypeParent",
     "hasAgriSoil": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasAgriSoil",
     "hasBuilding": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasBuilding",
     "hasDestination": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasDestination",
     "hasDevice": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasDevice",
     "hasDevices": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasDevices",
-    "hasOperator": {
-      "@id": "https://uri.fiware.org/ns/data-models#hasOperator",
-      "@type": "@id"
-    },
+    "hasOperator": "https://uri.fiware.org/ns/data-models#hasOperator",
     "hasOrigin": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasOrigin",
     "hasParentStation": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasParentStation",
-    "hasProvider": {
-      "@id": "https://uri.fiware.org/ns/data-models#hasProvider",
-      "@type": "@id"
-    },
+    "hasProvider": "https://uri.fiware.org/ns/data-models#hasProvider",
     "hasRoute": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasRoute",
     "hasService": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasService",
     "hasShape": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasShape",
     "hasStop": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasStop",
     "hasTrip": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasTrip",
     "hasWaterQualityObserved": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/hasWaterQualityObserved",
-    "hasWeatherObserved": {
-      "@id": "https://uri.fiware.org/ns/data-models#hasWeatherObserved",
-      "@type": "@id"
-    },
+    "hasWeatherObserved": "https://uri.fiware.org/ns/data-models#hasWeatherObserved",
     "hazardOnRoad": "https://uri.fiware.org/ns/data-models#hazardOnRoad",
     "hazardous": "https://uri.fiware.org/ns/data-models#hazardous",
     "headCurve": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/headCurve",
@@ -915,10 +882,7 @@
     "literature": "https://uri.fiware.org/ns/data-models#literature",
     "litterBins": "https://uri.fiware.org/ns/data-models#litterBins",
     "loadingBay": "https://uri.fiware.org/ns/data-models#loadingBay",
-    "locatedAt": {
-      "@id": "https://uri.fiware.org/ns/data-models#locatedAt",
-      "@type": "@id"
-    },
+    "locatedAt": "https://uri.fiware.org/ns/data-models#locatedAt",
     "location": "http://uri.etsi.org/ngsi-ld/location",
     "locationCategory": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/locationCategory",
     "lockable": "https://uri.fiware.org/ns/data-models#lockable",
@@ -1123,10 +1087,7 @@
     "output": "https://uri.fiware.org/ns/data-models#output",
     "overnightParking": "https://uri.fiware.org/ns/data-models#overnightParking",
     "overspeed": "https://uri.fiware.org/ns/data-models#overspeed",
-    "ownedBy": {
-      "@id": "https://uri.fiware.org/ns/data-models#ownedBy",
-      "@type": "@id"
-    },
+    "ownedBy": "https://uri.fiware.org/ns/data-models#ownedBy",
     "owner": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/owner",
     "pH": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/pH",
     "page": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/page",
@@ -1252,43 +1213,19 @@
     "refActivity": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refActivity",
     "refAgent": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refAgent",
     "refBattery": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refBattery",
-    "refBuilding": {
-      "@id": "https://uri.fiware.org/ns/data-models#refBuilding",
-      "@type": "@id"
-    },
+    "refBuilding": "https://uri.fiware.org/ns/data-models#refBuilding",
     "refDevice": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refDevice",
     "refDeviceModel": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refDeviceModel",
-    "refGarden": {
-      "@id": "https://uri.fiware.org/ns/data-models#refGarden",
-      "@type": "@id"
-    },
-    "refGreenspace": {
-      "@id": "https://uri.fiware.org/ns/data-models#refGreenspace",
-      "@type": "@id"
-    },
+    "refGarden": "https://uri.fiware.org/ns/data-models#refGarden",
+    "refGreenspace": "https://uri.fiware.org/ns/data-models#refGreenspace",
     "refGtfsTransitFeedFile": "https://uri.fiware.org/ns/data-models#refGtfsTransitFeedFile",
     "refMap": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refMap",
     "refObject": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refObject",
-    "refOperator": {
-      "@id": "https://uri.fiware.org/ns/data-models#refOperator",
-      "@type": "@id"
-    },
-    "refParkingAccess": {
-      "@id": "https://uri.fiware.org/ns/data-models#refParkingAccess",
-      "@type": "@id"
-    },
-    "refParkingGroup": {
-      "@id": "https://uri.fiware.org/ns/data-models#refParkingGroup",
-      "@type": "@id"
-    },
-    "refParkingSite": {
-      "@id": "https://uri.fiware.org/ns/data-models#refParkingSite",
-      "@type": "@id"
-    },
-    "refParkingSpot": {
-      "@id": "https://uri.fiware.org/ns/data-models#refParkingSpot",
-      "@type": "@id"
-    },
+    "refOperator": "https://uri.fiware.org/ns/data-models#refOperator",
+    "refParkingAccess": "https://uri.fiware.org/ns/data-models#refParkingAccess",
+    "refParkingGroup": "https://uri.fiware.org/ns/data-models#refParkingGroup",
+    "refParkingSite": "https://uri.fiware.org/ns/data-models#refParkingSite",
+    "refParkingSpot": "https://uri.fiware.org/ns/data-models#refParkingSpot",
     "refPeopleCountDevice": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refPeopleCountDevice",
     "refPointOfInterest": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refPointOfInterest",
     "refPublicTransportRoute": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refPublicTransportRoute",
@@ -1296,48 +1233,24 @@
     "refRelatedBuildingOperation": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refRelatedBuildingOperation",
     "refRelatedDeviceOperation": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refRelatedDeviceOperation",
     "refRelatedEntity": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refRelatedEntity",
-    "refRoad": {
-      "@id": "https://uri.fiware.org/ns/data-models#refRoad",
-      "@type": "@id"
-    },
+    "refRoad": "https://uri.fiware.org/ns/data-models#refRoad",
     "refRoadSegment": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refRoadSegment",
     "refSeeAlso": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refSeeAlso",
-    "refSmartPointOfInteraction": {
-      "@id": "https://uri.fiware.org/ns/data-models#refSmartPointOfInteraction",
-      "@type": "@id"
-    },
+    "refSmartPointOfInteraction": "https://uri.fiware.org/ns/data-models#refSmartPointOfInteraction",
     "refSmartSpot": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refSmartSpot",
     "refStreetlight": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refStreetlight",
-    "refStreetlightControlCabinet": {
-      "@id": "https://uri.fiware.org/ns/data-models#refStreetlightControlCabinet",
-      "@type": "@id"
-    },
+    "refStreetlightControlCabinet": "https://uri.fiware.org/ns/data-models#refStreetlightControlCabinet",
     "refStreetlightGroup": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refStreetlightGroup",
-    "refStreetlightModel": {
-      "@id": "https://uri.fiware.org/ns/data-models#refStreetlightModel",
-      "@type": "@id"
-    },
+    "refStreetlightModel": "https://uri.fiware.org/ns/data-models#refStreetlightModel",
     "refTarget": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refTarget",
     "refTargetDevice": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refTargetDevice",
     "refUser": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refUser",
     "refUserDevice": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refUserDevice",
-    "refVehicleModel": {
-      "@id": "https://uri.fiware.org/ns/data-models#refVehicleModel",
-      "@type": "@id"
-    },
+    "refVehicleModel": "https://uri.fiware.org/ns/data-models#refVehicleModel",
     "refWasteContainer": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/refWasteContainer",
-    "refWasteContainerIsle": {
-      "@id": "https://uri.fiware.org/ns/data-models#refWasteContainerIsle",
-      "@type": "@id"
-    },
-    "refWasteContainerModel": {
-      "@id": "https://uri.fiware.org/ns/data-models#refWasteContainerModel",
-      "@type": "@id"
-    },
-    "refWeatherObserved": {
-      "@id": "https://uri.fiware.org/ns/data-models#refWeatherObserved",
-      "@type": "@id"
-    },
+    "refWasteContainerIsle": "https://uri.fiware.org/ns/data-models#refWasteContainerIsle",
+    "refWasteContainerModel": "https://uri.fiware.org/ns/data-models#refWasteContainerModel",
+    "refWeatherObserved": "https://uri.fiware.org/ns/data-models#refWeatherObserved",
     "refuseBin": "https://uri.fiware.org/ns/data-models#refuseBin",
     "regulation": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/regulation",
     "relatedSource": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/relatedSource",
@@ -1455,10 +1368,7 @@
     "signalStrength": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/signalStrength",
     "singleLevel": "https://uri.fiware.org/ns/data-models#singleLevel",
     "singleSpaceDetection": "https://uri.fiware.org/ns/data-models#singleSpaceDetection",
-    "siredBy": {
-      "@id": "https://uri.fiware.org/ns/data-models#siredBy",
-      "@type": "@id"
-    },
+    "siredBy": "https://uri.fiware.org/ns/data-models#siredBy",
     "skilift": "https://uri.fiware.org/ns/data-models#skilift",
     "smoke": "https://uri.fiware.org/ns/data-models#smoke",
     "snail": "https://uri.fiware.org/ns/data-models#snail",
@@ -1499,10 +1409,7 @@
     "stadium": "https://uri.fiware.org/ns/data-models#stadium",
     "staffGuidesToSpace": "https://uri.fiware.org/ns/data-models#staffGuidesToSpace",
     "staffed": "https://uri.fiware.org/ns/data-models#staffed",
-    "start": {
-      "@id": "https://uri.etsi.org/ngsi-ld/start",
-      "@type": "DateTime"
-    },
+    "start": "https://uri.etsi.org/ngsi-ld/start",
     "startDate": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/startDate",
     "startKilometer": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/startKilometer",
     "startPoint": "https://uri.fiware.org/ns/data-models#startPoint",
@@ -1583,10 +1490,7 @@
     "throttling": "https://uri.etsi.org/ngsi-ld/throttling",
     "thunderstorms": "https://uri.fiware.org/ns/data-models#thunderstorms",
     "thursday": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/thursday",
-    "time": {
-      "@id": "https://uri.etsi.org/ngsi-ld/time",
-      "@type": "DateTime"
-    },
+    "time": "https://uri.etsi.org/ngsi-ld/time",
     "timeInterval": "https://uri.etsi.org/ngsi-ld/timeInterval",
     "timeStep": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/timeStep",
     "timepoint": "https://smart-data-models.github.io/data-models/terms.jsonld#/definitions/timepoint",

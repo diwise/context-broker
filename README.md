@@ -63,6 +63,26 @@ serve it. Set `CONTEXT_DEFAULT_URL` in Mintaka to this address, or to the origin
 `uri.etsi.org`, and `ORIONLD_CORE_CONTEXT=v1.6` in Orion-LD so that both use the same version.
 If Mintaka uses this address, the broker must not wait for Mintaka at startup.
 
+### Default context
+
+Clients use `assets/jsonldcontexts/default-context.jsonld` directly from the `main` branch on GitHub.
+In that file, do not give an attribute the type `@id` or `DateTime`. Orion-LD then refuses every entity
+that has the attribute, whatever its value is. A test checks this. The reserved names in the core
+context, such as `observedAt`, `object` and `tenant`, are always refused.
+
+Orion-LD stores the context in MongoDB when it is first used, and does not read the file again, not
+even after a restart. To use a changed file in an existing installation:
+
+1. Wait five minutes after the push, since GitHub caches the file.
+2. Remove the stored context, directly in Orion-LD. The next request that uses the context reads it again.
+
+   ```sh
+   curl -X DELETE 'http://orion-ld:1026/ngsi-ld/v1/jsonldContexts/https%3A%2F%2Fraw.githubusercontent.com%2Fdiwise%2Fcontext-broker%2Fmain%2Fassets%2Fjsonldcontexts%2Fdefault-context.jsonld'
+   ```
+
+   Do not add `?reload=true`. In version 1.5.1 the old context then comes back at the next restart.
+3. Restart Mintaka, which keeps the context in memory.
+
 ### Upgrading from Orion-LD 1.5.1 and MongoDB 5
 
 Back up both databases first. Upgrade Orion-LD before MongoDB.
